@@ -75,6 +75,7 @@ export abstract class OrcaRuntimeWithNotifySshStateChanged extends RuntimeEmulat
         })
       )
       .then(async () => {
+        this.reconcilePendingStallMonitorDispatches()
         await initialPublication
         await publish()
       })

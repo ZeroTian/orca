@@ -231,14 +231,6 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
-    path: ['orchestration', 'dispatch-show'],
-    summary: 'Show dispatch context for a task',
-    usage:
-      'orca orchestration dispatch-show --task <task_id> [--preamble] [--from <handle>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'task', 'preamble', 'from'],
-    identityFlagRoles: { from: 'target' }
-  },
-  {
     path: ['orchestration', 'ask'],
     summary: 'Ask the coordinator a question; Orca wakes you with the answer',
     usage:

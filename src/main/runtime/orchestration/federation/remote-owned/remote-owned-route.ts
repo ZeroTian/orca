@@ -69,7 +69,10 @@ export async function routeRemoteOwnedCall(
   const db = runtime.getOrchestrationDb()
   // A start goes to a server only by --on; a remote Dispatch it names (--retry-of) stays this Orca's claim to check.
   const subject =
-    request.method === 'orchestration.workerStart' ? undefined : remoteSubject(db, access, values)
+    request.method === 'orchestration.workerStart' ||
+    (request.method === 'orchestration.dispatchShow' && values.ownerKind === 'remote_attachment')
+      ? undefined
+      : remoteSubject(db, access, values)
   if (!subject) {
     const on = access.server && stringField(values, access.server)
     return on === undefined ? LOCAL : routeServerCall(runtime, request, access, values, ctx, on)
@@ -270,7 +273,10 @@ async function forwardToLink(
       whileLink: ['open']
     })
     seedNamedDispatches(db, link, answer)
-    return inServerTerms(answer, { server, forward, link })
+    // A saved brief may literally contain a Run or request ID; it must round-trip byte for byte.
+    return method === 'orchestration.dispatchShow' && values.brief === true
+      ? answer
+      : inServerTerms(answer, { server, forward, link })
   } catch (error) {
     throw inServerTerms(explainRemoteServerFailure(error, { server, method, params, dispatchId }), {
       server,

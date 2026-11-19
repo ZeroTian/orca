@@ -1,3 +1,4 @@
+import { getDispatchBrief } from '../db/dispatch-brief/dispatch-brief-store'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Coordinator } from './coordinator'
 import type { CoordinatorRuntime } from './coordinator-runtime-contract'
@@ -133,8 +134,13 @@ describe('Coordinator drift probe coalescing', () => {
     expect(db.getTask(refused.id)?.status).toBe('ready')
     expect(db.getTask(allowed.id)?.status).toBe('dispatched')
     expect(sentMessages[0]).toMatchObject({ handle: 'term_a' })
-    expect(sentMessages[0].text).toContain('can use stale base')
-    expect(sentMessages[0].text).not.toContain('allow-stale-base: true')
+    const dispatchId = db.getDispatchContext(allowed.id)!.id
+    expect(sentMessages[0].text).toContain(
+      `orchestration dispatch-show --dispatch ${dispatchId} --brief`
+    )
+    const snapshot = getDispatchBrief(db, { ownerKind: 'local', dispatchId })
+    expect(snapshot?.body).toContain('can use stale base')
+    expect(snapshot?.body).not.toContain('allow-stale-base: true')
 
     coordinator.stop()
     await expect(runPromise).resolves.toMatchObject({ status: 'failed' })

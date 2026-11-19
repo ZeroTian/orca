@@ -1,8 +1,11 @@
+import { DISPATCH_BRIEF_ERROR_CODES } from '../../../../../../shared/rpc-contract/orchestration/dispatch-brief-error-codes'
+import { dispatchBriefReadAccess } from '../access/dispatch-brief-access'
+import { getDispatchBrief } from '../../../../orchestration/db/dispatch-brief/dispatch-brief-store'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { dispatchAccess } from '../access/run-access-rules'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { buildDispatchPreamble } from '../../../../orchestration/workers/launch/worker-dispatch-preamble'
-import { sendAgentTurn } from '../../../../orchestration/turn-delivery/send-agent-turn'
+import { deliverTerminalDispatch } from '../../../../orchestration/workers/launch/prepare-terminal-dispatch-body'
 import { resolveDispatchCreator } from './dispatch-creator'
 import {
   injectRejectedError,
@@ -173,15 +176,17 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
             })
             await sendChatTask({ db, dispatch: ctx, from, preamble })
           } else {
-            prompt = await sendAgentTurn({
+            prompt = await deliverTerminalDispatch({
               kind: 'terminal',
               runtime,
+              db,
               handle: to,
-              turn: {
-                purpose: 'dispatch-preamble',
-                body: preamble,
-                operationId: orchestrationMutation?.requestId ?? ctx.id
-              }
+              key: { ownerKind: 'local', dispatchId: ctx.id },
+              taskId: task.id,
+              coordinator: orcaSessionIdOrHandle(params.from ?? 'coordinator', db),
+              devMode: params.devMode,
+              body: preamble,
+              operationId: orchestrationMutation?.requestId ?? ctx.id
             })
           }
           injected = true
@@ -211,9 +216,29 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
     name: 'orchestration.dispatchShow',
     permission: 'workspace',
     params: DispatchShowParams,
-    access: { kind: 'reads', targets: { task: 'task' } },
-    handler: (params, { runtime }) => {
+    access: {
+      kind: 'reads',
+      targets: { task: 'task', dispatch: 'dispatch' },
+      rule: dispatchBriefReadAccess
+    },
+    handler: (params, { runtime }, grant) => {
       const db = runtime.getOrchestrationDb()
+      if (grant.mode === 'dispatch_brief') {
+        const row = getDispatchBrief(db, grant.key)
+        if (!row) {
+          throw new OrchestrationError(
+            DISPATCH_BRIEF_ERROR_CODES.snapshotUnavailable,
+            'This Dispatch has no saved brief.'
+          )
+        }
+        return { ...grant.key, taskId: row.task_id, brief: row.body, createdAt: row.created_at }
+      }
+      if (grant.mode === 'dispatch_brief_forward') {
+        throw new OrchestrationError(
+          DISPATCH_BRIEF_ERROR_CODES.storedOnExecutionHost,
+          'Read the Dispatch brief on its execution host.'
+        )
+      }
       if (!params.task) {
         throw new Error('Missing --task')
       }

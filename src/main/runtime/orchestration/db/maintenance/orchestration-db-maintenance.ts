@@ -1,3 +1,4 @@
+import { pruneDispatchBriefFiles } from '../../workers/launch/dispatch-brief-file-store'
 import { setImmediate, setTimeout as delay } from 'node:timers/promises'
 import type { OrchestrationDb } from '../orchestration-db'
 import { pruneSettledChatOutputCopies } from './settled-chat-output-copy-prune'
@@ -27,7 +28,8 @@ export class OrchestrationDbMaintenance {
   constructor(
     private readonly orchestrationDb: OrchestrationDb,
     private readonly chatIsReadable: (dispatchId: string) => boolean,
-    private readonly runPartyLiveness: RunPartyLiveness
+    private readonly runPartyLiveness: RunPartyLiveness,
+    private readonly briefDirectory?: string
   ) {}
 
   start(): void {
@@ -97,6 +99,20 @@ export class OrchestrationDbMaintenance {
     } catch (error) {
       // Recorded anyway, so a lasting failure is retried hourly, not every minute.
       console.warn('[orchestration] settled Run retention failed', error)
+    }
+    if (this.briefDirectory && !this.stopped.signal.aborted) {
+      try {
+        await pruneDispatchBriefFiles(
+          this.orchestrationDb,
+          this.briefDirectory,
+          this.stopped.signal
+        )
+      } catch (error) {
+        console.warn('[orchestration] Dispatch brief file retention failed', error)
+      }
+    }
+    if (this.stopped.signal.aborted) {
+      return false
     }
     // Persisted so a restart does not rescan before the interval.
     this.recordPrune()

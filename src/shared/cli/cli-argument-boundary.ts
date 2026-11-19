@@ -11,6 +11,7 @@ export const CLI_BOOLEAN_FLAGS = new Set([
   'allow-system-shortcut',
   'annotate',
   'attachments',
+  'brief',
   'check',
   'children',
   'comments',

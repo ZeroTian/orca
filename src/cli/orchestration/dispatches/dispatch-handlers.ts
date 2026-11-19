@@ -41,6 +41,22 @@ export const ORCHESTRATION_DISPATCH_HANDLER: Record<string, CommandHandler> = {
 
 export const ORCHESTRATION_DISPATCH_INSPECTION_HANDLERS: Record<string, CommandHandler> = {
   'orchestration dispatch-show': async ({ flags, client, cwd, json }) => {
+    if (flags.has('dispatch') || flags.has('brief') || flags.has('owner-kind')) {
+      if (flags.has('task') || flags.has('preamble') || flags.has('from') || !flags.has('brief')) {
+        throw new Error('Use --dispatch <id> --brief without --task, --preamble or --from.')
+      }
+      const result = await client.call<{ brief: string }>('orchestration.dispatchShow', {
+        dispatch: getRequiredStringFlag(flags, 'dispatch'),
+        brief: true,
+        ownerKind: getOptionalStringFlag(flags, 'owner-kind')
+      })
+      if (json) {
+        printOrchestrationReceipt(result, { flags, json }, (value) => value.brief)
+      } else {
+        process.stdout.write(result.result.brief)
+      }
+      return
+    }
     const showPreamble = flags.has('preamble') ? true : undefined
     // --from fills preview text rather than asserting caller identity, so it is intentionally unfenced.
     const from = showPreamble

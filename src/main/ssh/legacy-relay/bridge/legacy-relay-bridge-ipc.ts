@@ -1,3 +1,4 @@
+import { installTerminalDispatchCliAvailability } from '../../../runtime/orchestration/workers/launch/terminal-dispatch-cli-availability'
 /**
  * The bridge's own IPC channels, and the live collaborators it runs with.
  * COMPAT(legacy-relay-bridge): revisit 2027-01-15.
@@ -19,6 +20,7 @@ import {
   closeLegacyRelayPane,
   detachLegacyRelayPane,
   installLegacyRelayBridge,
+  isLegacyRelayBridgedPty,
   legacyRelayBridgedPanes,
   resizeLegacyRelayPane,
   setLegacyRelayPaneOutputPaused,
@@ -53,6 +55,7 @@ export function registerLegacyRelayBridgeIpc(args: {
       contents.send(channel, payload)
     }
   }
+  installTerminalDispatchCliAvailability(isLegacyRelayBridgedPty)
   installLegacyRelayBridge({
     leases: (targetId) => args.store.getSshRemotePtyLeases(targetId),
     retireLease: (targetId, relayPtyId, evidence) => {

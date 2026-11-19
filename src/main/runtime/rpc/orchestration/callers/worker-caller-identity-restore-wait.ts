@@ -21,13 +21,16 @@ export function waitForRestoredWorkerCallerIdentity(
   callerField: OrchestrationCallerField | undefined,
   signals: readonly (AbortSignal | undefined)[]
 ): Promise<void> | null {
-  if (!callerField || !WORKER_REPORT_METHODS.has(request.method)) {
+  const isBrief = request.method === 'orchestration.dispatchShow'
+  if (!isBrief && (!callerField || !WORKER_REPORT_METHODS.has(request.method))) {
     return null
   }
   const raw: unknown = request.params
   const params: Record<string, unknown> =
     raw && typeof raw === 'object' && !Array.isArray(raw) ? { ...raw } : {}
-  const handle = params[callerField]
+  const handle = isBrief
+    ? params.brief === true && request.orchestrationCompatibilityEvidence?.terminalHandle
+    : callerField && params[callerField]
   // Only worker reports run the identity check; a long-poll check would also spend the CLI's budget.
   const skipsIdentityCheck =
     request.method === 'orchestration.send'

@@ -126,12 +126,35 @@ export const WorkerTranscriptParams = z.object({
   dispatch: requiredString('Missing dispatch')
 })
 
-export const DispatchShowParams = z.object({
-  task: OptionalString,
-  preamble: OptionalBoolean,
-  from: OptionalString,
-  devMode: OptionalBoolean
-})
+export const DispatchShowParams = z
+  .object({
+    task: OptionalString,
+    preamble: OptionalBoolean,
+    from: OptionalString,
+    devMode: OptionalBoolean,
+    dispatch: OptionalString,
+    brief: OptionalBoolean,
+    ownerKind: z.enum(['local', 'remote_attachment']).optional()
+  })
+  .superRefine((params, ctx) => {
+    const isBrief =
+      params.dispatch !== undefined || params.brief !== undefined || params.ownerKind !== undefined
+    if (
+      isBrief &&
+      (!params.dispatch ||
+        params.brief !== true ||
+        params.task !== undefined ||
+        params.preamble !== undefined ||
+        params.from !== undefined)
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Use --dispatch <id> --brief without --task, --preamble or --from.'
+      })
+    } else if (!isBrief && !params.task) {
+      ctx.addIssue({ code: 'custom', message: 'Missing --task or --dispatch <id> --brief.' })
+    }
+  })
 
 export const AskParams = z
   .object({

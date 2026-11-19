@@ -12,9 +12,16 @@ export abstract class OrcaRuntimeWithOrchestrationDatabaseBinding extends OrcaRu
     return orchestrationDbFile(getAppEnvironment().getPath('userData'))
   }
 
+  protected bindTerminalWorkerStallMonitor(_db: OrchestrationDb): void {}
+  protected disposeTerminalWorkerStallMonitor(): void {}
+  protected onPtyAvailableForStallMonitor(_ptyId: string): void {}
+  protected onPtyLivenessChangedForStallMonitor(_ptyId: string): void {}
+  protected reconcilePendingStallMonitorDispatches(): void {}
+
   protected bindWorkerTerminalAutoRelease(db: OrchestrationDb): void {
     // A worker can settle with no agent phase change (a failed start, a release); bots re-read.
     db.workerStatusListener = (dispatchId, change) => this.botDispatchChanged(dispatchId, change)
+    this.bindTerminalWorkerStallMonitor(db)
     db.workerTerminalAutoReleaseListener = () => {
       if (this._orchestrationDb === db) {
         getWorkerTerminalAutoReleaseScheduler(this).rearm()

@@ -108,6 +108,67 @@ export abstract class OrcaRuntimeWithVerifyOrchestrationCompatibilityCaller exte
     )
   }
 
+  verifyDispatchBriefTerminalCaller(
+    evidence: OrchestrationCompatibilityEvidence
+  ): (OrchestrationCompatibilityCallerAuthority & { selfDispatchOnly?: true }) | null {
+    if (
+      typeof evidence.terminalHandle !== 'string' ||
+      !evidence.terminalHandle ||
+      typeof evidence.paneKey !== 'string' ||
+      !evidence.paneKey ||
+      (evidence.launchToken !== undefined &&
+        (typeof evidence.launchToken !== 'string' || !evidence.launchToken.trim())) ||
+      evidence.agentSessionId !== undefined
+    ) {
+      return null
+    }
+    const verified = this.verifyOrchestrationCompatibilityCaller(evidence, {
+      currentRuntimeLaunchSufficient: true
+    })
+    if (verified && verified.paneKey === evidence.paneKey) {
+      return verified
+    }
+    const terminal = this.getOrchestrationDispatchAuthority(evidence.terminalHandle)
+    if (
+      !terminal?.ptyId ||
+      !terminal.processIncarnation ||
+      terminal.paneKey !== evidence.paneKey ||
+      !this.orchestrationCompatibilityHostMatches(terminal.hostScope, evidence.host)
+    ) {
+      return null
+    }
+    const receipt = this.restoredOrchestrationAuthorityByPtyId.get(terminal.ptyId)
+    const launchTokenHash = evidence.launchToken
+      ? createHash('sha256').update(evidence.launchToken).digest('hex')
+      : ''
+    if (
+      (terminal.launchTokenHash && launchTokenHash !== terminal.launchTokenHash) ||
+      (receipt &&
+        (receipt.ptyId !== terminal.ptyId ||
+          receipt.worktreeId !== terminal.worktreeId ||
+          receipt.terminalHandle !== terminal.terminalHandle ||
+          receipt.paneKey !== terminal.paneKey ||
+          receipt.processIncarnation !== terminal.processIncarnation ||
+          !this.orchestrationCompatibilityHostScopesEqual(
+            receipt.hostScope,
+            terminal.hostScope
+          ))) ||
+      (!receipt && launchTokenHash && !terminal.launchTokenHash)
+    ) {
+      return null
+    }
+    return {
+      selfDispatchOnly: true,
+      ...this.freezeOrchestrationCompatibilityCallerAuthority(
+        terminal,
+        terminal.processIncarnation,
+        terminal.paneKey,
+        terminal.terminalHandle,
+        launchTokenHash
+      )
+    }
+  }
+
   private verifyBridgedSshTerminal(
     host: Extract<OrchestrationCompatibilityHostStamp, { kind: 'ssh' }>
   ): OrchestrationCompatibilitySshTerminal | undefined {

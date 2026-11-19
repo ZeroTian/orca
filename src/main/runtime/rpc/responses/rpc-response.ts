@@ -1,3 +1,4 @@
+import { DISPATCH_BRIEF_ERROR_CODES } from '../../../../shared/rpc-contract/orchestration/dispatch-brief-error-codes'
 import { BranchSwitchCollisionError } from '../../../git/worktrees/checkout/branch-switch-target'
 import { BotItemError } from '../../../bots/bot-item-error'
 import { AgentConversationRefusal } from '../../agent-conversations/agent-conversation-refusal'
@@ -97,6 +98,7 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   'task_not_startable',
   'inject_rejected',
   'dispatch_not_found',
+  ...Object.values(DISPATCH_BRIEF_ERROR_CODES),
   'dispatch_run_mismatch',
   'task_run_mismatch',
   'terminal_not_found',

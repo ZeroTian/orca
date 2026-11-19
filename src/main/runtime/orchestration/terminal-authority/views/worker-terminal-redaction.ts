@@ -21,7 +21,7 @@ export function replaceDispatchCapabilities(value: string): { value: string; red
   }
 }
 
-function validRows(
+export function validWorkerTerminalWrapRows(
   lines: readonly string[],
   rows: readonly RuntimeTerminalRowMetadata[] | undefined
 ): rows is readonly RuntimeTerminalRowMetadata[] {
@@ -114,7 +114,7 @@ export function redactWorkerTerminalLines(
 ): { lines: string[]; warnings: string[] } {
   let redacted = false
   let output: string[]
-  if (validRows(lines, rows)) {
+  if (validWorkerTerminalWrapRows(lines, rows)) {
     const result = redactLogicalRows(lines, rows)
     output = result.lines
     redacted = result.redacted
@@ -143,7 +143,7 @@ export function redactWorkerTerminalView(
         ...(draft?.redacted ? [TERMINAL_REDACTION_WARNING] : []),
         ...((terminal.source === 'screen' || terminal.source === undefined) &&
         terminal.tail.length > 0 &&
-        !validRows(terminal.tail, terminal.tailRows)
+        !validWorkerTerminalWrapRows(terminal.tail, terminal.tailRows)
           ? [WRAP_COVERAGE_WARNING]
           : [])
       ])

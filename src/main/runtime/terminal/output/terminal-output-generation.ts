@@ -86,6 +86,10 @@ export abstract class OrcaRuntimeWithRecordAgentPromptLifecycleState extends Orc
     })
   }
 
+  protected subscribeToLiveTerminalDataRaw(ptyId: string, listener: (data: string) => void) {
+    return this.terminalStreamConsumers.subscribeRaw(ptyId, listener)
+  }
+
   getPtyOutputSequence(ptyId: string): number {
     return this.ptyOutputSequenceById.get(ptyId) ?? 0
   }

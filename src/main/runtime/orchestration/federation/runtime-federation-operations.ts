@@ -50,6 +50,7 @@ export abstract class RuntimeFederationOperations extends OrcaRuntimeWithHasExac
   }
 
   stopOrchestrationFederationRelay(): void {
+    this.disposeTerminalWorkerStallMonitor()
     this.orchestrationFederation.stopRelay()
   }
 }

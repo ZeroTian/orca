@@ -169,8 +169,11 @@ class OrchestrationDbCore {
     })
   }
 
+  terminalStallMonitorCloseListener?: () => void
+
   close(): void {
     this.closed = true
+    this.terminalStallMonitorCloseListener?.()
     this.db.close()
   }
 }

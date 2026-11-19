@@ -9,11 +9,16 @@ export function applyEscalationToDispatch(
 ): string | null {
   let taskId: string | undefined
   let dispatchId: string | undefined
+  let advisory = false
   if (msg.payload) {
     try {
       const payload = JSON.parse(msg.payload)
       taskId = payload.taskId
       dispatchId = payload.dispatchId
+      advisory =
+        payload.advisory === true &&
+        (payload.advisoryKind === 'worker_stalled_quota' ||
+          payload.advisoryKind === 'worker_idle_stall')
     } catch {}
   }
 
@@ -41,6 +46,10 @@ export function applyEscalationToDispatch(
     })
   ) {
     onLog(`Rejected escalation from ${msg.from_handle}: it does not own Task ${taskId}`)
+    return null
+  }
+
+  if (advisory) {
     return null
   }
 

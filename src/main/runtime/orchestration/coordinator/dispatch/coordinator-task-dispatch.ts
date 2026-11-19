@@ -1,7 +1,7 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { TaskRow } from '../../db/orchestration-records'
 import { buildDispatchPreamble } from '../../workers/launch/worker-dispatch-preamble'
-import { sendAgentTurn } from '../../turn-delivery/send-agent-turn'
+import { deliverTerminalDispatch } from '../../workers/launch/prepare-terminal-dispatch-body'
 import type { CoordinatorRuntime, WorktreeDrift } from '../coordinator-runtime-contract'
 import {
   DISPATCH_STALE_THRESHOLD,
@@ -117,11 +117,17 @@ export async function dispatchTaskToWorker(params: {
   }
 
   try {
-    await sendAgentTurn({
+    await deliverTerminalDispatch({
       kind: 'terminal',
       runtime,
+      db,
       handle: targetHandle,
-      turn: { purpose: 'dispatch-preamble', body: preamble + gateContext, operationId: dispatch.id }
+      key: { ownerKind: 'local', dispatchId: dispatch.id },
+      taskId: task.id,
+      coordinator: params.coordinatorHandle,
+      devMode: process.env.ORCA_USER_DATA_PATH?.includes('orca-dev'),
+      body: preamble + gateContext,
+      operationId: dispatch.id
     })
   } catch (err) {
     // Enter may already have landed; an unobserved turn must not requeue the preamble or revoke worker_done authority (#16095).

@@ -1,3 +1,4 @@
+import type { TerminalDispatchRuntime } from '../workers/launch/prepare-terminal-dispatch-body'
 import type { WorkerTerminalHostScope } from '../../../../shared/orchestration/workers/worker-terminal-host-scope'
 import type { DispatchPreambleSendOptions } from '../workers/launch/worker-dispatch-preamble'
 
@@ -7,7 +8,10 @@ export type WorktreeDrift = {
   recentSubjects: string[]
 } | null
 
-export type CoordinatorRuntime = {
+export type CoordinatorRuntime = Omit<
+  TerminalDispatchRuntime,
+  'getOrchestrationDispatchAuthority'
+> & {
   sendTerminalAgentPrompt(
     handle: string,
     prompt: string,
@@ -36,6 +40,7 @@ export type CoordinatorRuntime = {
   getNestedWorkerMaxDepth?(): number
   // Automatic dispatch must persist the same authenticated pane/process authority as manual dispatch.
   getOrchestrationDispatchAuthority?(handle: string): {
+    ptyId?: string
     paneKey: string | null
     processIncarnation: string | null
     launchTokenHash: string | null

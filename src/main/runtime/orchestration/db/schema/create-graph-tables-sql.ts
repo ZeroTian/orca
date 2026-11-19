@@ -1,3 +1,4 @@
+import { DISPATCH_BRIEF_SCHEMA_SQL } from './dispatch-brief-schema'
 import { ORCHESTRATION_CONTRACT_VERSION as CURRENT_CONTRACT_VERSION } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { ORCHESTRATION_LEGACY_RUN_ID as LEGACY_RUN_ID } from '../../../../../shared/orchestration/orchestration-rpc-contract'
 import {
@@ -262,5 +263,6 @@ CREATE TABLE IF NOT EXISTS coordinator_runs (
   completed_at        TEXT,
   scheduler_lost_at   TEXT
 );
-  `
+  ${DISPATCH_BRIEF_SCHEMA_SQL}
+`
 }

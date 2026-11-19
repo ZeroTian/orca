@@ -1,3 +1,4 @@
+import { ownerScopedDispatchGone } from '../dispatch-brief/dispatch-brief-store'
 import type { OrchestrationDb } from '../orchestration-db'
 import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
 import { potentiallyLiveRemoteAttachmentSql } from '../federation/remote-attachment-liveness'
@@ -81,6 +82,9 @@ const sweep = (
 
 // Relay cursors continue from their newest row and peer conversations dedupe on theirs: both stay.
 const EXPIRED_ROW_SWEEP_SQL = [
+  sweep('dispatch_briefs', ownerScopedDispatchGone('dispatch_briefs')),
+  sweep('dispatch_terminal_deliveries', ownerScopedDispatchGone('dispatch_terminal_deliveries')),
+  sweep('dispatch_stall_episodes', ownerScopedDispatchGone('dispatch_stall_episodes')),
   sweep(
     'federation_relay_items',
     `acked_at IS NOT NULL AND ${expired('acked_at')}

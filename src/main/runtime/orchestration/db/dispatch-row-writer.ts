@@ -7,11 +7,11 @@ import type { DispatchCreatorTurnSource } from './dispatch-depth'
 
 export const DISPATCH_CONTEXT_CLAIM_SQL = `INSERT INTO dispatch_contexts (
   id, run_id, task_id, contract_version, launch_token_hash,
-  assignee_handle, assignee_pane_key, assignee_orca_session_id, process_incarnation,
+  assignee_handle, assignee_pane_key, assignee_orca_session_id, process_incarnation, host_scope,
   creator_dispatch_id, creator_handle, creator_pane_key, creator_orca_session_id,
   creator_turn_source, status, failure_count, depth, dispatched_at
 )
-SELECT ?, run_id, id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'dispatched', ?, ?, datetime('now')
+SELECT ?, run_id, id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'dispatched', ?, ?, datetime('now')
 FROM tasks
 WHERE id = ? AND status = 'ready'
   AND NOT EXISTS (
@@ -67,6 +67,7 @@ export function claimDispatchContextRow(
     assigneePaneKey: string | null
     assigneeOrcaSessionId?: OrcaSessionId | null
     processIncarnation: string | null
+    hostScope: string | null
     creatorDispatchId?: string | null
     creatorHandle?: string | null
     creatorPaneKey?: string | null
@@ -89,6 +90,7 @@ export function claimDispatchContextRow(
       params.assigneePaneKey,
       params.assigneeOrcaSessionId ?? null,
       params.processIncarnation,
+      params.hostScope,
       params.creatorDispatchId ?? null,
       params.creatorHandle ?? null,
       params.creatorPaneKey ?? null,

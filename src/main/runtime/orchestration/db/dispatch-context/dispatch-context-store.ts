@@ -73,6 +73,7 @@ export function createDispatchContext(
         processIncarnation
       }),
       processIncarnation: processIncarnation ?? null,
+      hostScope: params.hostScope ?? null,
       creatorDispatchId,
       ...recordedCreatorIdentity(params.creator),
       priorFailures,

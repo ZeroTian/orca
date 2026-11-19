@@ -21,6 +21,7 @@ export abstract class OrcaRuntimeWithMarkPtyLivenessUnverifiable extends OrcaRun
   /** Lost host contact never proves exit; detached relay PTYs outlive their provider. */
   markPtyLivenessUnverifiable(ptyId: string, reason: string): void {
     this.rememberPtyLivenessVerdict(ptyId, { status: 'unverifiable', reason })
+    this.onPtyLivenessChangedForStallMonitor(ptyId)
   }
 
   /** Fence positive host observations by sequence so slow inventory cannot overwrite newer lost-contact evidence. */
@@ -33,6 +34,7 @@ export abstract class OrcaRuntimeWithMarkPtyLivenessUnverifiable extends OrcaRun
       void this.recheckHookAgentPresenceForPty(ptyId)
     }
     this.rememberPtyLivenessVerdict(ptyId, { status: 'live', ptyIds: [ptyId] })
+    this.onPtyLivenessChangedForStallMonitor(ptyId)
   }
 
   /** Record stop intent before killing: provider exit codes cannot distinguish operator closes from agent death (STA-4603). */

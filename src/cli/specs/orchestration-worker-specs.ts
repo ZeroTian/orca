@@ -3,6 +3,14 @@ import type { CommandSpec } from '../discovery/command-spec'
 
 export const ORCHESTRATION_WORKER_COMMAND_SPECS: CommandSpec[] = [
   {
+    path: ['orchestration', 'dispatch-show'],
+    summary: 'Show a task dispatch context or read the saved Dispatch brief',
+    usage:
+      'orca orchestration dispatch-show (--task <task_id> [--preamble] [--from <handle>] | --dispatch <id> --brief [--owner-kind <local|remote_attachment>]) [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'task', 'preamble', 'from', 'dispatch', 'brief', 'owner-kind'],
+    identityFlagRoles: { from: 'target' }
+  },
+  {
     path: ['orchestration', 'worker-start'],
     summary: 'Start one supervised worker on the Run home or a connected Orca server',
     usage:

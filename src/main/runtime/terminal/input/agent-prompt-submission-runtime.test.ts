@@ -5,6 +5,10 @@ import { AGENT_PROMPT_BRACKETED_PASTE_END } from '../../../../shared/agent-launc
 import { createAgentPromptSubmissionRuntime } from './agent-prompt-submission-runtime-test-fixture'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { TUI_IDLE_QUIESCENCE_MS } from '../wait/terminal-idle-policy'
+import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
+import * as dispatchBriefFiles from '../../orchestration/workers/launch/dispatch-brief-file-store'
+import { deliverTerminalDispatch } from '../../orchestration/workers/launch/prepare-terminal-dispatch-body'
+import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 
 const createPromptRuntime = createAgentPromptSubmissionRuntime
 
@@ -51,6 +55,71 @@ const { getWorktreeListingMocks } = vi.hoisted(() => {
 
 describe('agent prompt submission runtime', () => {
   afterEach(() => vi.useRealTimers())
+
+  it.each(['original', 'replaced'] as const)(
+    'submits a Dispatch brief only to the originally bound PTY (%s)',
+    async (process) => {
+      vi.useFakeTimers()
+      const { runtime, handle, writes } = await createPromptRuntime(
+        () => undefined,
+        'aider',
+        undefined,
+        undefined,
+        { spawn: async () => ({ id: 'pty-prompt', incarnationId: 'first-process' }) }
+      )
+      const db = new OrchestrationDb(':memory:')
+      runtime.setOrchestrationDb(db)
+      const fileReady = Promise.withResolvers<string>()
+      const directory = vi
+        .spyOn(dispatchBriefFiles, 'dispatchBriefDirectory')
+        .mockReturnValue('/profile/briefs')
+      const writeBrief = vi
+        .spyOn(dispatchBriefFiles, 'writeDispatchBriefFile')
+        .mockReturnValue(fileReady.promise)
+      try {
+        const delivery = deliverTerminalDispatch({
+          kind: 'terminal',
+          runtime,
+          handle,
+          db,
+          key: { ownerKind: 'local', dispatchId: 'ctx_brief' },
+          taskId: 'task_work',
+          body: 'Build the work. '.repeat(300),
+          coordinator: 'term_coordinator',
+          operationId: 'dispatch-brief'
+        })
+        const result =
+          process === 'replaced'
+            ? expect(delivery).rejects.toThrow('terminal_handle_stale')
+            : expect(delivery).resolves.toMatchObject({ accepted: true })
+
+        if (process === 'replaced') {
+          const terminal = runtime.getOrchestrationDispatchAuthority(handle)!
+          const pane = parsePaneKey(terminal.paneKey!)!
+          runtime.registerPty(terminal.ptyId, terminal.worktreeId, null, {
+            tabId: pane.tabId,
+            leafId: pane.leafId,
+            terminalHandle: handle,
+            incarnationId: 'replacement-process'
+          })
+          expect(runtime.getTerminalPromptRequestBinding(handle).processIncarnation).toBe(
+            'replacement-process'
+          )
+        }
+        fileReady.resolve('/profile/briefs/ctx_brief.md')
+        await Promise.all([vi.runAllTimersAsync(), result])
+        if (process === 'replaced') {
+          expect(writes).toEqual([])
+        } else {
+          expect(writes.join('')).toContain('dispatch-show --dispatch ctx_brief --brief')
+        }
+      } finally {
+        writeBrief.mockRestore()
+        directory.mockRestore()
+        db.close()
+      }
+    }
+  )
 
   it('does not paste when split status stripping completes a permission title', async () => {
     vi.useFakeTimers()

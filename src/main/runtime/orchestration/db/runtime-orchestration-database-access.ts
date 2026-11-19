@@ -1,3 +1,4 @@
+import { dispatchBriefDirectory } from '../workers/launch/dispatch-brief-file-store'
 import { getWorkerTerminalAutoReleaseScheduler } from '../terminal-authority/release/worker-terminal-auto-release-scheduler'
 import { OrchestrationDb } from './orchestration-db'
 import { OrchestrationDbMaintenance } from './maintenance/orchestration-db-maintenance'
@@ -36,7 +37,8 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
         {
           isLiveHandle: (handle) => this.isLiveOrchestrationHandle(handle),
           isLivePane: (paneKey) => this.hasLiveTerminalForPaneKey(paneKey)
-        }
+        },
+        dispatchBriefDirectory()
       )
       this.orchestrationDbMaintenance.start()
       this.bindMailHandBack(this._orchestrationDb)

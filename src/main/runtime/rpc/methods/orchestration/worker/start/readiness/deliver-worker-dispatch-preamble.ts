@@ -11,7 +11,7 @@ import {
   resolveDispatchAssigneeParty
 } from '../../../../../../orchestration/addressing/orchestration-party'
 import { buildDispatchPreamble } from '../../../../../../orchestration/workers/launch/worker-dispatch-preamble'
-import { sendAgentTurn } from '../../../../../../orchestration/turn-delivery/send-agent-turn'
+import { deliverTerminalDispatch } from '../../../../../../orchestration/workers/launch/prepare-terminal-dispatch-body'
 import { createWorkerBriefWriteGuard } from '../../../../../../terminal/wait/launched-agent-write-guard'
 import { sendStructuredWorkerPreamble } from '../../../structured-workers/orchestration-structured-worker-session'
 import { chatAssigneeOf } from '../../../chat-assignee-admission'
@@ -109,12 +109,19 @@ export async function deliverWorkerDispatchPreamble(args: {
   // A shell back at its prompt also reads as ready, so the brief needs the agent found in front.
   const briefGuard = createWorkerBriefWriteGuard(runtime, args.launchedAgent, !!args.launchedAgent)
   try {
-    const sent = await sendAgentTurn({
+    const sent = await deliverTerminalDispatch({
       kind: 'terminal',
       runtime,
+      db: args.db,
       handle: terminalHandle,
-      ...(briefGuard ? { beforeWrite: briefGuard.beforeWrite } : {}),
-      turn: { purpose: 'dispatch-preamble', body: preamble, operationId: args.requestId }
+      key: { ownerKind: 'local', dispatchId: args.dispatchId },
+      taskId: args.taskId,
+      coordinator: orcaSessionIdOrHandle(args.coordinatorHandle, args.db),
+      coordinatedFrom: args.db.getPeerRun(args.runId)?.home_label,
+      devMode: args.devMode,
+      beforeWrite: briefGuard?.beforeWrite,
+      body: preamble,
+      operationId: args.requestId
     })
     return { prompt: sent.prompt }
   } finally {
