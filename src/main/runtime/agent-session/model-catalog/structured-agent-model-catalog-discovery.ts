@@ -20,28 +20,46 @@ export function claudeLaunchEnvOverlay(
   return resolve ? { resolveEnv: () => resolve('claude') } : {}
 }
 
-export function codexModelCatalogDiscovery({
-  deps,
-  environment
-}: StructuredAgentModelCatalogContext): AgentModelCatalogDiscovery {
+function codexFamilyCatalogDiscovery(
+  agent: 'codex' | 'opencrab',
+  { deps, environment }: StructuredAgentModelCatalogContext
+): AgentModelCatalogDiscovery {
   return {
     kind: 'probe',
     // `model/list` marks the account's configured model as its default.
     listingNamesConfiguredModel: true,
     probe: createCodexModelCatalogProbe({
+      agent,
       resolveAccountKind: deps.resolveCodexAccountKind,
       ...(deps.runCodexCatalogSession ? { runSession: deps.runCodexCatalogSession } : {}),
-      resolveLaunchArgs: () => deps.resolveLaunchArgs('codex'),
+      resolveLaunchArgs: () => deps.resolveLaunchArgs(agent),
       ...(deps.prepareCodexCatalogProbeHome
         ? { prepareHome: deps.prepareCodexCatalogProbeHome }
         : {}),
       resolveEnvironment: environment.resolveBaseEnvironment,
       resolveSavedEnvironment: () => environment.resolveBaseEnvironment(true),
-      resolveEnv: () => deps.resolveAgentLaunchEnv?.('codex') ?? {},
+      resolveEnv: () =>
+        agent === 'opencrab'
+          ? { OPENCRAB_SKIP_AUTO_UPDATE: '1', ...deps.resolveAgentLaunchEnv?.('opencrab') }
+          : (deps.resolveAgentLaunchEnv?.('codex') ?? {}),
       refreshEnvironmentAfterMiss: environment.refreshAfterMissingProgram,
-      ...(deps.resolveCodexCommand ? { resolveCommand: deps.resolveCodexCommand } : {})
+      ...(agent === 'codex' && deps.resolveCodexCommand
+        ? { resolveCommand: deps.resolveCodexCommand }
+        : {})
     })
   }
+}
+
+export function codexModelCatalogDiscovery(
+  context: StructuredAgentModelCatalogContext
+): AgentModelCatalogDiscovery {
+  return codexFamilyCatalogDiscovery('codex', context)
+}
+
+export function opencrabModelCatalogDiscovery(
+  context: StructuredAgentModelCatalogContext
+): AgentModelCatalogDiscovery {
+  return codexFamilyCatalogDiscovery('opencrab', context)
 }
 
 /** What every sessionless Claude listing (models, `/` commands) resolves its binary and env from. */

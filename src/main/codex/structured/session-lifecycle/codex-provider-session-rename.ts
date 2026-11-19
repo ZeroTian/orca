@@ -12,6 +12,7 @@ import { resolveHiddenProbeCwd } from '../../../lib/hidden-probe-cwd'
 import { isNativeLocalLocation as supportsCodexStructuredLocation } from '../../../../shared/execution-host/execution-host'
 import { agentDrivesSession } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-provider-support'
 import { CODEX_STRUCTURED_AGENT } from '../launch/codex-structured-agent-definition'
+import { OPENCRAB_STRUCTURED_AGENT } from '../launch/opencrab-structured-agent-definition'
 import { codexStructuredLaunchArgs } from '../launch/codex-structured-launch-args'
 import {
   resolveCodexStructuredInvocation,
@@ -85,6 +86,7 @@ export async function renameCodexProviderSession(input: {
   record: AgentSessionRecord
   providerSessionId: string
   name: string
+  definition?: typeof CODEX_STRUCTURED_AGENT
   invocation?: CodexProviderInvocationDeps
 }): Promise<void> {
   const { session, providerSessionId, name } = input
@@ -98,10 +100,13 @@ export async function renameCodexProviderSession(input: {
     return
   }
   const { record, invocation } = input
+  const definition =
+    input.definition ??
+    (record.provider === 'opencrab' ? OPENCRAB_STRUCTURED_AGENT : CODEX_STRUCTURED_AGENT)
   if (
-    record.provider !== 'codex' ||
+    record.provider !== definition.agent ||
     !supportsCodexStructuredLocation(record.location) ||
-    !agentDrivesSession({ definition: () => CODEX_STRUCTURED_AGENT }, record)
+    !agentDrivesSession({ definition: () => definition }, record)
   ) {
     throw new Error('unsupported Codex rename location, account or handles')
   }

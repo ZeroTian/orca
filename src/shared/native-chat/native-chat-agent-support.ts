@@ -7,6 +7,7 @@ export const NATIVE_CHAT_SUPPORTED_AGENT_LIST: readonly TuiAgent[] = [
   'claude',
   'openclaude',
   'codex',
+  'opencrab',
   'grok',
   'omp',
   'opencode',
@@ -57,7 +58,10 @@ export function resolveNativeChatTranscriptAgent(
   if (agent === 'opencode' || agent === 'opencode2' || agent === 'zcode') {
     return 'opencode'
   }
-  if (agent === 'codex' || agent === 'grok' || agent === 'omp') {
+  if (agent === 'codex' || agent === 'opencrab') {
+    return 'codex'
+  }
+  if (agent === 'grok' || agent === 'omp') {
     return agent
   }
   return null

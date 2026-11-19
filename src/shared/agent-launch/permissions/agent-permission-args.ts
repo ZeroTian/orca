@@ -103,8 +103,12 @@ function words(text: string): string[] {
   return parsed.ok ? parsed.tokens : []
 }
 
+function isCodexCliAgent(agent: TuiAgent): boolean {
+  return agent === 'codex' || agent === 'opencrab'
+}
+
 export function optionName(agent: TuiAgent, token: string): string {
-  if ((agent === 'codex' && /^-[acs].+/.test(token)) || /^-m.+/.test(token)) {
+  if ((isCodexCliAgent(agent) && /^-[acs].+/.test(token)) || /^-m.+/.test(token)) {
     return token.slice(0, 2)
   }
   return token.split('=', 1)[0]
@@ -131,7 +135,7 @@ export function permissionOptionInventory(agent: TuiAgent): PermissionOptionInve
     return tokens.map((token, index) => ({ token, next: tokens[index + 1] }))
   })
   const carriers = new Set(EXTRA_CARRIERS[agent])
-  const values = new Set(agent === 'codex' ? CODEX_VALUES : [])
+  const values = new Set(isCodexCliAgent(agent) ? CODEX_VALUES : [])
   const switches = new Set<string>(
     agent === 'claude' || agent === 'claude-agent-teams' ? CLAUDE_SWITCHES : []
   )
@@ -188,20 +192,20 @@ export function analyzeAgentChoiceWords(
       : tokens[index + 1]
     const policy =
       inventory.carriers.has(name) ||
-      (agent === 'codex' && ['-c', '--config'].includes(name) && isPermissionConfig(value))
+      (isCodexCliAgent(agent) && ['-c', '--config'].includes(name) && isPermissionConfig(value))
     if (policy) {
       carrierIndices.push(index)
     }
     const knownValue =
       inventory.values.has(name) ||
       required.includes(name) ||
-      (['claude', 'claude-agent-teams', 'grok', 'codex'].includes(agent) &&
+      (['claude', 'claude-agent-teams', 'grok', 'codex', 'opencrab'].includes(agent) &&
         MODEL_VALUES.includes(name))
     const known =
       knownValue ||
       inventory.carriers.has(name) ||
       inventory.switches.has(name) ||
-      (agent === 'codex' && ['--search', '--oss', '--no-alt-screen'].includes(name))
+      (isCodexCliAgent(agent) && ['--search', '--oss', '--no-alt-screen'].includes(name))
     roles[index] = uncertain || !known ? 'uncertain' : `option:${name}`
     if (!uncertain && known) {
       optionIndices.add(index)

@@ -50,5 +50,7 @@ export const SKILLS_CLI_AGENT_KEY_BY_TUI_AGENT = {
   zcode: 'zcode',
   // DSH uses Cordis plugins rather than a skills --agent target.
   dsh: null,
-  jcode: null
+  jcode: null,
+  // OpenCrab wraps Codex CLI; skills target the inner codex.
+  opencrab: 'codex'
 } satisfies Record<TuiAgent, string | null>

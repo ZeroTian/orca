@@ -10,6 +10,7 @@ import {
   selectAcpHostAccountHomeForCatalog
 } from '../../../acp/launch/acp-launch-command'
 import { CODEX_STRUCTURED_AGENT } from '../../../codex/structured/launch/codex-structured-agent-definition'
+import { OPENCRAB_STRUCTURED_AGENT } from '../../../codex/structured/launch/opencrab-structured-agent-definition'
 import { CLAUDE_STRUCTURED_AGENT } from '../../../claude/structured/claude-structured-agent-definition'
 import { CLAUDE_CLI_CONVERSATIONS } from '../../../claude/claude-cli-conversations'
 import { CODEX_CLI_CONVERSATIONS } from '../../../codex/history/journal-views/codex-cli-conversations'
@@ -25,7 +26,8 @@ import {
 import {
   acpModelCatalogDiscovery,
   claudeModelCatalogDiscovery,
-  codexModelCatalogDiscovery
+  codexModelCatalogDiscovery,
+  opencrabModelCatalogDiscovery
 } from '../model-catalog/structured-agent-model-catalog-discovery'
 import { resolveStructuredAgentCommand } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
@@ -62,7 +64,7 @@ function acpChatProgram(spec: AcpLaunchSpec): StructuredAgentChatProgram {
   }
 }
 
-function cliChatProgram(agent: 'claude' | 'codex'): StructuredAgentChatProgram {
+function cliChatProgram(agent: 'claude' | 'codex' | 'opencrab'): StructuredAgentChatProgram {
   return {
     resolve: (env, commandSettings) => {
       const homePath = env.HOME ?? env.USERPROFILE
@@ -187,6 +189,22 @@ export const STRUCTURED_AGENT_RUNTIME_CATALOG: readonly StructuredAgentRuntimeCa
             ...(purpose === 'launch' || purpose === 'identity' ? { purpose: 'identity' } : {}),
             getClaudeConfigDirectory: services.getClaudeConfigDirectory
           })
+        )
+    }
+  },
+  {
+    kind: 'codex',
+    metadata: {
+      definition: OPENCRAB_STRUCTURED_AGENT,
+      chatProgram: cliChatProgram('opencrab'),
+      modelCatalog: opencrabModelCatalogDiscovery,
+      ...CODEX_CLI_CONVERSATIONS,
+      supportsLocation: (location) => supportsCodexStructuredLocation(location),
+      launchFollowsSelection: () => true,
+      resolveAccountHome: async (request, services) =>
+        agentSessionAccountHome(
+          OPENCRAB_STRUCTURED_AGENT,
+          await resolveCodexAccountHomePath(request, services)
         )
     }
   },

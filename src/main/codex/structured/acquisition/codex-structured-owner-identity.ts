@@ -1,9 +1,14 @@
 import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import {
   agentSessionProviderHandleKey,
+  CODEX_STRUCTURED_HANDLE_NAMESPACE,
   codexProviderHandle
 } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import type { AgentSessionProviderHandleLink } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import type {
+  AgentSessionProviderHandle,
+  AgentSessionProviderHandleLink
+} from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type { AgentSessionProcessIdentity } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { readProcessStartTimeMs } from '../../../runtime/agent-session/ownership/agent-session-process-identity-probe'
 
@@ -61,6 +66,7 @@ export async function codexProcessIdentity(
 
 type CodexProviderHandleLinkInput = {
   threadId: string
+  agent?: AgentType
   fence: number
   linkId?: string
   observedAt: number
@@ -70,19 +76,29 @@ type CodexProviderHandleLinkInput = {
   | { origin?: never; resumed: false; supersedesThreadId: string }
 )
 
+function codexAppServerHandle(
+  threadId: string,
+  agent: AgentType = 'codex'
+): AgentSessionProviderHandle {
+  return agent === 'codex'
+    ? codexProviderHandle(threadId)
+    : { transport: CODEX_STRUCTURED_HANDLE_NAMESPACE.transport, agent, nativeId: threadId }
+}
+
 export function codexProviderHandleLink(
   input: CodexProviderHandleLinkInput
 ): AgentSessionProviderHandleLink {
+  const agent = input.agent ?? 'codex'
   return {
-    linkId: input.linkId ?? `codex-${input.fence}-${input.threadId}`.slice(0, 128),
-    handle: codexProviderHandle(input.threadId),
+    linkId: input.linkId ?? `${agent}-${input.fence}-${input.threadId}`.slice(0, 128),
+    handle: codexAppServerHandle(input.threadId, agent),
     origin: input.origin ?? (input.resumed ? 'resumed' : 'created'),
     mintedAtFence: input.fence,
     observedAt: input.observedAt,
     ...(input.supersedesThreadId
       ? {
           supersedesKey: agentSessionProviderHandleKey(
-            codexProviderHandle(input.supersedesThreadId)
+            codexAppServerHandle(input.supersedesThreadId, agent)
           )
         }
       : {})

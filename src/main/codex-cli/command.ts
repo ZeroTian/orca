@@ -32,8 +32,11 @@ export function resolveGuestNativeAgentCommand(
   )
 }
 
-export function resolveCodexCommand(options: ResolveCommandOptions = {}): string {
-  return resolveGuestNativeAgentCommand('codex', options)
+export function resolveCodexCommand(
+  options: ResolveCommandOptions = {},
+  agent: 'codex' | 'opencrab' = 'codex'
+): string {
+  return resolveGuestNativeAgentCommand(agent, options)
 }
 
 /** Per-spawn lookup (#35565): only Windows' per-candidate stats are slow enough to move off the event loop. */

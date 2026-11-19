@@ -25,6 +25,7 @@ import type { TuiAgent } from '../catalog/tui-agent'
 // Why: Enter on Codex's "Update available" screen picks "Update now", which installs and exits.
 const STARTUP_UPDATE_PROMPT_SUPPRESSION_ARGS: Partial<Record<TuiAgent, readonly string[]>> = {
   codex: ['-c', 'check_for_update_on_startup=false'],
+  opencrab: ['-c', 'check_for_update_on_startup=false'],
   aider: ['--no-check-update', '--no-show-release-notes'],
   cursor: ['--disable-auto-update']
 }
@@ -39,7 +40,8 @@ const STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV: Partial<
   antigravity: { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' },
   grok: { GROK_DISABLE_AUTOUPDATER: '1' },
   pi: { PI_SKIP_VERSION_CHECK: '1' },
-  kimi: { KIMI_CODE_NO_AUTO_UPDATE: '1', KIMI_CLI_NO_AUTO_UPDATE: '1' }
+  kimi: { KIMI_CODE_NO_AUTO_UPDATE: '1', KIMI_CLI_NO_AUTO_UPDATE: '1' },
+  opencrab: { OPENCRAB_SKIP_AUTO_UPDATE: '1' }
 }
 
 // Why not win32: Codex there reads console input records and needs its burst for pastes (windowsInputRecordPasteNewline).
@@ -48,14 +50,14 @@ function agentTerminalInputArgs(
   agent: TuiAgent,
   platform: NodeJS.Platform | null
 ): readonly string[] {
-  return agent === 'codex' && platform !== null && platform !== 'win32'
+  return (agent === 'codex' || agent === 'opencrab') && platform !== null && platform !== 'win32'
     ? ['-c', 'disable_paste_burst=true']
     : []
 }
 
 function isCodexExecutable(token: string | undefined): boolean {
   const basename = token?.split(/[\\/]/).pop()?.toLowerCase()
-  return basename !== undefined && /^codex(?:\.(?:exe|cmd|bat|ps1))?$/.test(basename)
+  return basename !== undefined && /^(?:codex|opencrab)(?:\.(?:exe|cmd|bat|ps1))?$/.test(basename)
 }
 
 /** Appends the per-launch terminal input flags to a recorded agent command. */

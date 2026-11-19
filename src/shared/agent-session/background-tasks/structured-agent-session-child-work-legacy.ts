@@ -19,12 +19,16 @@ export function codexAgentBackgroundTaskId(threadId: string): string {
   return `codex-agent:${threadId}`
 }
 
+function isCodexFamilyProvider(provider: StructuredAgentId): boolean {
+  return provider === 'codex' || provider === 'opencrab'
+}
+
 function withLegacyIds(
   views: readonly AgentChildWorkView[],
   provider: StructuredAgentId
 ): AgentChildWorkView[] {
   return views.map((view) =>
-    provider === 'codex' && view.kind === 'agent' && view.providerId !== undefined
+    isCodexFamilyProvider(provider) && view.kind === 'agent' && view.providerId !== undefined
       ? // A Stop names the row's id, which no host record carries: these rows offer none.
         { ...view, providerId: codexAgentBackgroundTaskId(view.providerId), stoppable: false }
       : view
@@ -54,7 +58,7 @@ export function structuredChildWorkLegacyTasks(
   provider: StructuredAgentId
 ): AgentChildWorkLegacyBackgroundProjection {
   return projectAgentChildWorkLegacyBackgroundTasks(
-    withLegacyIds(provider === 'codex' ? withCodexChildCommands(views) : views, provider)
+    withLegacyIds(isCodexFamilyProvider(provider) ? withCodexChildCommands(views) : views, provider)
   )
 }
 

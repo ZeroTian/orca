@@ -46,6 +46,7 @@ import {
 } from '../../../native-chat/agent-session-journal/journal-provider-turn-saved'
 
 export type CodexStructuredLaunchPartDeps = {
+  agent?: 'codex' | 'opencrab'
   resolveLaunchArgs: () => Promise<string[]> | string[]
   savedSession: SavedProviderTurnReads
   /** The selected account's home, prepared for this start in `launchDirectory`; null keeps the record's. */
@@ -61,7 +62,7 @@ export type CodexStructuredLaunchPartDeps = {
 
 export type CodexStructuredInvocationDeps = Pick<
   CodexStructuredLaunchPartDeps,
-  'resolveCommand'
+  'agent' | 'resolveCommand'
 > & {
   signal?: AbortSignal
   operation?: StructuredAgentResolutionOperation
@@ -118,16 +119,19 @@ async function readCodexStructuredInvocation(
   }
   const invocation = deps.resolveCommand
     ? deps.resolveCommand(options)
-    : { command: resolveCodexCommand(options), prefixArgs: [] }
+    : { command: resolveCodexCommand(options, deps.agent), prefixArgs: [] }
   return { ...invocation, environment }
 }
 
 /** The host compares this with the selection to move an idle chat to a newly picked account. */
-export function codexLaunchedAccountHome(launch: Pick<CodexStructuredLaunch, 'codexHome'>): {
+export function codexLaunchedAccountHome(
+  launch: Pick<CodexStructuredLaunch, 'codexHome'>,
+  definition = CODEX_STRUCTURED_AGENT
+): {
   accountHome?: AgentSessionAccountHome
 } {
   return launch.codexHome
-    ? { accountHome: agentSessionAccountHome(CODEX_STRUCTURED_AGENT, launch.codexHome) }
+    ? { accountHome: agentSessionAccountHome(definition, launch.codexHome) }
     : {}
 }
 
@@ -139,6 +143,7 @@ export function codexStructuredLaunchPart(
     const { record } = basis
     const recordHome = requireLegacyAgentSessionAccountHome(record.accountHome)
     const { command, prefixArgs } = await resolveCodexStructuredInvocation({
+      ...(deps.agent ? { agent: deps.agent } : {}),
       ...(deps.resolveCommand ? { resolveCommand: deps.resolveCommand } : {}),
       refreshEnvironmentAfterMiss: basis.refreshAfterMissingProgram,
       resolveWorkingDirectory: basis.launchDirectory,

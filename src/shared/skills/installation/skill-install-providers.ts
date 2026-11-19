@@ -18,6 +18,12 @@ export const SKILL_INSTALL_PROVIDERS = Object.freeze([
     workspaceSegments: null
   },
   {
+    id: 'opencrab',
+    displayName: 'OpenCrab',
+    globalSegments: null,
+    workspaceSegments: null
+  },
+  {
     id: 'claude',
     displayName: 'Claude Code',
     globalSegments: ['.claude', 'skills'],

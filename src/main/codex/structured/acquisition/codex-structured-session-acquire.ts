@@ -1,9 +1,6 @@
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import { codexLaunchedAccountHome } from '../launch/codex-structured-launch-resolution'
-import {
-  CODEX_STRUCTURED_HANDLE_NAMESPACE,
-  isAgentSessionProviderHandleInNamespace
-} from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { CODEX_STRUCTURED_HANDLE_NAMESPACE } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type {
   AgentSessionAcquisition,
   StructuredAgentSessionAcquireInput
@@ -62,10 +59,12 @@ export async function acquireCodexStructuredSession(input: {
   const { previousAttempt, attempt } = acquisitions.start(sessionId)
   const acquisition = attempt.window
   let unbindReadingControl: (() => void) | undefined
+  const expectedAgent = deps.definition?.agent ?? 'codex'
   const provenHandle = acquireInput.identity.providerHandle
   let primaryThreadId =
     provenHandle &&
-    isAgentSessionProviderHandleInNamespace(provenHandle, CODEX_STRUCTURED_HANDLE_NAMESPACE)
+    provenHandle.transport === CODEX_STRUCTURED_HANDLE_NAMESPACE.transport &&
+    provenHandle.agent === expectedAgent
       ? provenHandle.nativeId
       : null
   const subagentExecutions = new CodexSubagentExecutions()
@@ -272,7 +271,11 @@ export async function acquireCodexStructuredSession(input: {
         },
         openInput
       )
-    return { process, acquisitionGeneration, ...codexLaunchedAccountHome(launch) }
+    return {
+      process,
+      acquisitionGeneration,
+      ...codexLaunchedAccountHome(launch, deps.definition)
+    }
   } catch (error) {
     acquisitions.endings.retire(sessionId, acquisitionGeneration)
     if (sessions.get(sessionId)?.connection !== acquisition.connection) {

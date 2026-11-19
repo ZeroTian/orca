@@ -5,6 +5,7 @@ import {
 
 const CANONICAL_PROVIDER_BY_SKILLS_CLI_KEY = new Map<string, SkillInstallProviderId>([
   ['claude-code', 'claude'],
+  ['codex', 'codex'],
   ['opencode', 'opencode']
 ])
 

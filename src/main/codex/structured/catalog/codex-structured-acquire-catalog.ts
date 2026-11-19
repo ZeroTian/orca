@@ -9,14 +9,14 @@ import { CODEX_STRUCTURED_AGENT } from '../launch/codex-structured-agent-definit
 export function codexAcquireCatalogAccess(
   deps: Pick<
     CodexStructuredSessionAdapterDeps,
-    'modelCatalog' | 'readModelCatalog' | 'demandModelCatalog'
+    'definition' | 'modelCatalog' | 'readModelCatalog' | 'demandModelCatalog'
   >,
   launch: Pick<CodexStructuredLaunch, 'codexHome'>,
   sessionId?: string
 ): CodexSessionCatalogAccess | undefined {
   const access = agentModelCatalogSessionAccess(
     deps.modelCatalog,
-    CODEX_STRUCTURED_AGENT,
+    deps.definition ?? CODEX_STRUCTURED_AGENT,
     launch.codexHome
   )
   const demand = deps.demandModelCatalog

@@ -194,7 +194,8 @@ export function isExpectedAgentProcess(
     (['qoder', 'qodercli'].includes(normalizedExpected) &&
       /^(?:qoder|qodercli(?:-\d.*)?)$/.test(normalizedProcess)) ||
     (normalizedExpected === 'muse' && normalizedProcess.startsWith('muse-bin-')) ||
-    (normalizedExpected === 'jcode' && agentForNormalizedProcess(normalizedProcess) === 'jcode')
+    (normalizedExpected === 'jcode' && agentForNormalizedProcess(normalizedProcess) === 'jcode') ||
+    (normalizedExpected === 'opencrab' && normalizedProcess === 'codex')
   )
 }
 

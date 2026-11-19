@@ -236,6 +236,7 @@ export async function openCodexStructuredSession(
   return {
     link: codexProviderHandleLink({
       threadId: opened.threadId,
+      agent: deps.definition?.agent === 'opencrab' ? 'opencrab' : 'codex',
       ...(opened.supersededThreadId
         ? { resumed: false, supersedesThreadId: opened.supersededThreadId }
         : { resumed: launch.resumeThreadId !== null }),

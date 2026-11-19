@@ -8,7 +8,9 @@ import { createClaudeCommandCatalogProbe } from '../../../claude/command-catalog
 import { CodexStructuredSessionAdapter } from '../../../codex/structured/session-lifecycle/codex-structured-session-adapter'
 import { createCodexAtRestSkillCatalog } from '../../../codex/structured/catalog/codex-at-rest-skills-probe'
 import { CODEX_STRUCTURED_AGENT } from '../../../codex/structured/launch/codex-structured-agent-definition'
+import { OPENCRAB_STRUCTURED_AGENT } from '../../../codex/structured/launch/opencrab-structured-agent-definition'
 import { CLAUDE_STRUCTURED_AGENT } from '../../../claude/structured/claude-structured-agent-definition'
+import type { DirectoryAccountAgentDefinition } from '../../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import { agentModelCatalogStore } from '../../../native-chat/agent-model-catalog/agent-model-catalog-store'
 import { agentSessionAttachmentStoreRoot } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { journalSqlReads } from '../../../native-chat/agent-session-journal/journal-sql-reads'
@@ -50,16 +52,47 @@ function savedProviderTurns(context: StructuredAgentAdapterContext): SavedProvid
   }
 }
 
-function createCodexAdapter(context: StructuredAgentAdapterContext): StructuredAgentRuntimeAdapter {
+function createCodexAdapter(
+  definition: DirectoryAccountAgentDefinition,
+  context: StructuredAgentAdapterContext
+): StructuredAgentRuntimeAdapter {
   const { deps, followUps, host } = context
+  const agent: 'codex' | 'opencrab' = definition.agent === 'opencrab' ? 'opencrab' : 'codex'
+  const resolveCommand = agent === 'codex' ? deps.resolveCodexCommand : undefined
+  const sources = structuredAgentLaunchSources(context)
+  const launchSources =
+    agent === 'opencrab'
+      ? {
+          ...sources,
+          resolveAgentEnvironment: async (target: string) => ({
+            OPENCRAB_SKIP_AUTO_UPDATE: '1',
+            ...(await sources.resolveAgentEnvironment(target))
+          })
+        }
+      : sources
   const providerInvocation = {
-    resolveLaunchArgs: () => deps.resolveLaunchArgs('codex'),
+    agent,
+    resolveLaunchArgs: () => deps.resolveLaunchArgs(agent),
     resolveWorkspacePath: deps.resolveWorkspacePath,
-    resolveEnvironment: () => context.environment.resolveAgentEnvironment('codex'),
+    resolveEnvironment: () => launchSources.resolveAgentEnvironment(agent),
     refreshEnvironmentAfterMiss: context.environment.refreshAfterMissingProgram,
-    ...(deps.resolveCodexCommand ? { resolveCommand: deps.resolveCodexCommand } : {})
+    ...(resolveCommand ? { resolveCommand } : {})
   }
+  const composedLaunch = composeStructuredLaunch(
+    definition,
+    launchSources,
+    codexStructuredLaunchPart({
+      agent,
+      resolveLaunchArgs: () => deps.resolveLaunchArgs(agent),
+      savedSession: savedProviderTurns(context),
+      ...(deps.prepareLaunchAccountHome
+        ? { prepareLaunchAccountHome: deps.prepareLaunchAccountHome }
+        : {}),
+      ...(resolveCommand ? { resolveCommand } : {})
+    })
+  )
   return new CodexStructuredSessionAdapter({
+    definition,
     providerInvocation,
     resolveAccountKind: deps.resolveCodexAccountKind,
     atRestCommands: createCodexAtRestSkillCatalog({
@@ -69,21 +102,10 @@ function createCodexAdapter(context: StructuredAgentAdapterContext): StructuredA
         : {}),
       skillRoots: codexAtRestSkillRoots(deps)
     }),
-    resolveLaunch: withSupportedCodexCli(
-      composeStructuredLaunch(
-        CODEX_STRUCTURED_AGENT,
-        structuredAgentLaunchSources(context),
-        codexStructuredLaunchPart({
-          resolveLaunchArgs: () => deps.resolveLaunchArgs('codex'),
-          savedSession: savedProviderTurns(context),
-          ...(deps.prepareLaunchAccountHome
-            ? { prepareLaunchAccountHome: deps.prepareLaunchAccountHome }
-            : {}),
-          ...(deps.resolveCodexCommand ? { resolveCommand: deps.resolveCodexCommand } : {})
-        })
-      ),
-      deps.readCodexInstallation
-    ),
+    resolveLaunch:
+      agent === 'codex'
+        ? withSupportedCodexCli(composedLaunch, deps.readCodexInstallation)
+        : composedLaunch,
     ...(deps.openCodexConnection ? { openConnection: deps.openCodexConnection } : {}),
     ...(deps.readProcessStartTime ? { readProcessStartTime: deps.readProcessStartTime } : {}),
     modelCatalog: agentModelCatalogStore,
@@ -91,7 +113,7 @@ function createCodexAdapter(context: StructuredAgentAdapterContext): StructuredA
       host()?.deps.modelCatalog?.peek(sessionId, verifiedOnly) ?? null,
     demandModelCatalog: async (sessionId, legacy) =>
       host()?.deps.modelCatalog?.demand({
-        agent: 'codex',
+        agent,
         sessionId,
         ...(legacy ? { legacy: true } : {})
       }),
@@ -226,7 +248,15 @@ function registrationWithAdapter(
     case 'pi':
       return PI_RPC_RUNTIME_REGISTRATION
     case 'codex':
-      return Object.assign(entry.metadata, { createAdapter: createCodexAdapter })
+      return Object.assign(entry.metadata, {
+        createAdapter: (context: StructuredAgentAdapterContext) =>
+          createCodexAdapter(
+            entry.metadata.definition.agent === 'opencrab'
+              ? OPENCRAB_STRUCTURED_AGENT
+              : CODEX_STRUCTURED_AGENT,
+            context
+          )
+      })
     case 'claude':
       return Object.assign(entry.metadata, { createAdapter: createClaudeAdapter })
     case 'acp':

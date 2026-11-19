@@ -119,7 +119,9 @@ export function buildAgentStartupPlan(args: {
       followupPrompt: null,
       launchConfig,
       ...appliedSessionOptionProps(baseCommand.appliedSessionOptions),
-      ...(agent === 'codex' ? { startupCommandDelivery: 'shell-ready' as const } : {}),
+      ...(agent === 'codex' || agent === 'opencrab'
+        ? { startupCommandDelivery: 'shell-ready' as const }
+        : {}),
       ...(agentEnv ? { env: { ...agentEnv } } : {})
     }
   }
@@ -265,7 +267,9 @@ export function buildAgentDraftLaunchPlan(args: {
       launchConfig,
       ...appliedSessionOptionProps(baseCommand.appliedSessionOptions),
       // Why: native draft flags carry user text on argv and must survive rc-file startup.
-      ...(agent === 'codex' ? { startupCommandDelivery: 'shell-ready' as const } : {}),
+      ...(agent === 'codex' || agent === 'opencrab'
+        ? { startupCommandDelivery: 'shell-ready' as const }
+        : {}),
       ...(args.agentEnv ? { env: { ...args.agentEnv } } : {})
     }
   } else if (config.draftPromptEnvVar) {

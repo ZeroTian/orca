@@ -153,6 +153,12 @@ export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
       label: translate('auto.lib.agent.catalog.jcode_label', 'Jcode'),
       cmd: 'jcode',
       homepageUrl: 'https://github.com/1jehuang/jcode'
+    },
+    {
+      id: 'opencrab',
+      label: translate('auto.lib.agent.catalog.opencrab_label', 'OpenCrab'),
+      cmd: 'opencrab',
+      homepageUrl: 'https://github.com/opencrab/opencrab'
     }
   ]
 }

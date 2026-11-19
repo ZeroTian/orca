@@ -69,10 +69,11 @@ export function createCodexAtRestSkillCatalog(deps: CodexAtRestSkillsDeps): AtRe
   const { pools, start, expire, dispose } = Pools.createCodexSkillsProbePools(deps, probe)
   const stampSources = createCodexSkillSourcesStamp(deps.now ? { now: deps.now } : {})
 
+  const agent = deps.agent ?? 'codex'
   return new AtRestCommandCatalog({
-    label: 'codex',
+    label: agent,
     accepts: (record) =>
-      record.provider === 'codex' &&
+      record.provider === agent &&
       supportsCodexStructuredLocation(record.location) &&
       isLegacyAgentSessionAccountHome(record.accountHome),
     resolveWorkspacePath: deps.resolveWorkspacePath,
