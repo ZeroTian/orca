@@ -94,7 +94,7 @@ export async function deliverTerminalDispatch<T>(
   } & Omit<Parameters<typeof prepareTerminalDispatchBody>[0], 'runtime'>
 ): Promise<T> {
   const { runtime, key, handle, beforeWrite, db } = send
-  const expectedBinding = send.expectedBinding ?? runtime.getTerminalPromptRequestBinding?.(handle)
+  const expectedBinding = send.expectedBinding ?? tryReadExpectedBinding(runtime, handle)
   const body = await prepareTerminalDispatchBody(send)
   let opened = false
   let closed = false
@@ -137,6 +137,17 @@ export async function deliverTerminalDispatch<T>(
     markDelivery(db, runtime, key, handle, 'accepted')
   }
   return receipt
+}
+
+function tryReadExpectedBinding(
+  runtime: TerminalDispatchRuntime,
+  handle: string
+): AgentPromptExpectedBinding | undefined {
+  try {
+    return runtime.getTerminalPromptRequestBinding?.(handle)
+  } catch {
+    return undefined
+  }
 }
 
 function markDelivery(
