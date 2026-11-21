@@ -77,7 +77,7 @@ function cliChatProgram(agent: 'claude' | 'codex' | 'opencrab'): StructuredAgent
       return { ...resolveStructuredAgentCommand(agent, commandSettings, options), env }
     },
     // Hosts without the user's own install can install Orca's copy.
-    installable: () => managedAgentCli(agent).available()
+    ...(isManagedAgentCli(agent) ? { installable: () => managedAgentCli(agent).available() } : {})
   }
 }
 
