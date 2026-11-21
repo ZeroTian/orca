@@ -11,6 +11,7 @@ import {
 } from './orchestration-projection-invalidations'
 import { projectionNeedsRebuild, acknowledgeProjectionDebt } from './orchestration-projection-debt'
 import { PresentationDispatchIndex } from './presentation-dispatch-index'
+import { carriesDispatchAttention } from '../db/dispatch-context/dispatch-presentation'
 import { withPresentationCompletionSource } from '../db/dispatch-context/presentation-completion-source'
 type Fact = { value: unknown; dependencies: readonly string[]; owners: Set<string> }
 const sources = new WeakMap<OrchestrationDb, OrchestrationProjectionFacts>()
@@ -47,7 +48,16 @@ export class OrchestrationProjectionFacts {
       getActiveDispatchForTerminal: {
         value: (handle: string, pane?: string) => this.candidates.activeFor(handle, pane)
       },
-      getLatestDispatchForTerminal: { value: (handle: string) => this.candidates.latest(handle) },
+      getLatestDispatchForTerminal: {
+        value: (handle: string, pane?: string) => this.candidates.latest(handle, pane)
+      },
+      getLineageDispatchForTerminal: {
+        value: (handle: string | null, pane?: string, now?: number) =>
+          db.getLineageDispatchForTerminal(handle, pane, now)
+      },
+      listLineageDispatches: {
+        value: (now: number) => db.listLineageDispatches(now)
+      },
       getTask: {
         value: (id: string, run?: string) =>
           this.memo(
@@ -177,17 +187,17 @@ export class OrchestrationProjectionFacts {
     return new Map(
       ids.flatMap((id) => {
         const fact = this.facts.get(`attention:${id}`)
-        return fact
-          ? [
-              [
-                id,
-                projectWorkerAttentionInput(
-                  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: attention entries are populated only from readWorkerAttentionInputs above.
-                  fact.value as Parameters<typeof projectWorkerAttentionInput>[0],
-                  now
-                )
-              ] as const
-            ]
+        if (!fact) {
+          return []
+        }
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: attention entries are populated only from readWorkerAttentionInputs above.
+        const input = fact.value as Parameters<typeof projectWorkerAttentionInput>[0]
+        // Stale completions keep lineage but must not resurrect attention.
+        return carriesDispatchAttention(
+          { status: input.row.dispatch_status, completed_at: input.row.completed_at },
+          now
+        )
+          ? [[id, projectWorkerAttentionInput(input, now)] as const]
           : []
       })
     )

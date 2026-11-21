@@ -158,13 +158,25 @@ export class PresentationDispatchIndex {
     )
   }
 
-  latest(handle: string): DispatchContextRow | undefined {
-    const candidate = this.newest(`handle:${handle}`, false)
-    return candidate
-      ? this.read(candidate.id, `latest:${handle}`, [`handle:${handle}`], () =>
-          this.db.getLatestDispatchForTerminal(handle)
-        )
-      : undefined
+  latest(handle: string, pane?: string): DispatchContextRow | undefined {
+    // Handles are process-local; a pane address still finds its completed Dispatch after restart.
+    const candidate =
+      this.newest(`handle:${handle}`, false) ??
+      (pane
+        ? (this.newest(`exact:${pane}`, false) ??
+          (parsePaneKey(pane) ? this.newest(paneAddress(pane), false) : undefined))
+        : undefined)
+    if (!candidate) {
+      return undefined
+    }
+    return this.read(
+      candidate.id,
+      `latest:${handle}:${pane ?? ''}`,
+      pane
+        ? [`handle:${handle}`, `exact:${pane}`, ...(parsePaneKey(pane) ? [paneAddress(pane)] : [])]
+        : [`handle:${handle}`],
+      () => this.db.getLatestDispatchForTerminal(handle, pane)
+    )
   }
 
   sessions(now: number, sessions?: readonly string[]) {

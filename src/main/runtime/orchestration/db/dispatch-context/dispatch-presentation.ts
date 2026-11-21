@@ -14,12 +14,27 @@ function presentationAddressKey(column: string, address: string | null): string 
 }
 
 /** Preserve the terminal projection's exact ISO/SQLite recency contract, including future dates. */
-export function isRecentPresentationDispatch(dispatch: DispatchContextRow, now: number): boolean {
+export function isRecentPresentationDispatch(
+  dispatch: Pick<DispatchContextRow, 'status' | 'completed_at'>,
+  now: number
+): boolean {
   if (!dispatch.completed_at || dispatch.status === 'pending' || dispatch.status === 'dispatched') {
     return false
   }
   const completedAt = dispatchCompletionEpoch(dispatch.completed_at)
   return completedAt !== null && now - completedAt <= AGENT_STATUS_STALE_AFTER_MS
+}
+
+/** Stale completions stay addressable as lineage but must not resurrect attention. */
+export function carriesDispatchAttention(
+  dispatch: Pick<DispatchContextRow, 'status' | 'completed_at'>,
+  now: number
+): boolean {
+  return (
+    dispatch.status === 'pending' ||
+    dispatch.status === 'dispatched' ||
+    isRecentPresentationDispatch(dispatch, now)
+  )
 }
 
 export type PresentationDispatchCandidate = DispatchContextRow & { presentation_order: number }

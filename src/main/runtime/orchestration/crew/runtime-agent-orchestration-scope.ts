@@ -1,7 +1,13 @@
 import type { OrchestrationDb } from '../db/orchestration-db'
+import type { DispatchContextRow } from '../db/orchestration-records'
 import type { RuntimeAgentOrchestrationDependencies } from './runtime-agent-orchestration-projection'
 import { createCanonicalSessionPaneResolver } from '../addressing/session-lineage/structured-session-lineage'
 import { isStructuredWorkerHandle } from '../../../../shared/orchestration/workers/structured-worker-handle'
+import {
+  structuredAgentSessionPaneKey,
+  structuredAgentSessionTabId
+} from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 
 export function createOrchestrationProjectionScope(
   db: OrchestrationDb | null,
@@ -13,34 +19,67 @@ export function createOrchestrationProjectionScope(
   const panes = new Map<string, ReturnType<OrchestrationDb['runsBoundToPane']>>()
   const records = deps.getSessionRecords()
   const resolve = createCanonicalSessionPaneResolver(records)
+  const sessionDispatches = (sessions?: readonly string[]) => {
+    const destinations = new Map<
+      string,
+      ReturnType<OrchestrationDb['listSessionDispatchesForPresentation']>[number]
+    >()
+    for (const candidate of db?.listSessionDispatchesForPresentation(now, sessions) ?? []) {
+      if (!candidate.dispatch.assignee_orca_session_id) {
+        continue
+      }
+      const paneKey = resolve(candidate.dispatch.assignee_orca_session_id)
+      const previous = destinations.get(paneKey)
+      const active =
+        candidate.dispatch.status === 'pending' || candidate.dispatch.status === 'dispatched'
+      const previousActive =
+        previous?.dispatch.status === 'pending' || previous?.dispatch.status === 'dispatched'
+      if (
+        !previous ||
+        (active && !previousActive) ||
+        (active === previousActive && candidate.order > previous.order)
+      ) {
+        destinations.set(paneKey, candidate)
+      }
+    }
+    return destinations
+  }
   return {
     now,
     records,
     resolve,
-    sessionDispatches: (sessions?: readonly string[]) => {
-      const destinations = new Map<
-        string,
-        ReturnType<OrchestrationDb['listSessionDispatchesForPresentation']>[number]
-      >()
-      for (const candidate of db?.listSessionDispatchesForPresentation(now, sessions) ?? []) {
-        if (!candidate.dispatch.assignee_orca_session_id) {
-          continue
-        }
-        const paneKey = resolve(candidate.dispatch.assignee_orca_session_id)
-        const previous = destinations.get(paneKey)
-        const active =
-          candidate.dispatch.status === 'pending' || candidate.dispatch.status === 'dispatched'
-        const previousActive =
-          previous?.dispatch.status === 'pending' || previous?.dispatch.status === 'dispatched'
-        if (
-          !previous ||
-          (active && !previousActive) ||
-          (active === previousActive && candidate.order > previous.order)
-        ) {
-          destinations.set(paneKey, candidate)
+    sessionDispatches,
+    sessionDispatchForPane: (
+      paneKey: string
+    ): { dispatch: DispatchContextRow; order: number } | undefined => {
+      const parsed = parsePaneKey(paneKey)
+      const prefix = 'structured-agent-session-'
+      if (!parsed?.tabId.startsWith(prefix)) {
+        return undefined
+      }
+      const session = parsed.tabId.slice(prefix.length)
+      if (
+        structuredAgentSessionPaneKey(structuredAgentSessionTabId(session), session) !== paneKey
+      ) {
+        return undefined
+      }
+      const ids = new Set([session])
+      const visit = (id: string) => {
+        for (const predecessor of records?.listClearedFrom?.(id) ?? []) {
+          if (!ids.has(predecessor)) {
+            ids.add(predecessor)
+            visit(predecessor)
+          }
         }
       }
-      return destinations
+      visit(session)
+      // Old record readers have no predecessor index; only their compatibility path enumerates.
+      if (records && !records.listClearedFrom) {
+        for (const record of records.listRecords()) {
+          ids.add(record.sessionId)
+        }
+      }
+      return sessionDispatches([...ids]).get(paneKey)
     },
     resolveTerminal: (storedHandle: string | null | undefined, storedPaneKey: string | null) =>
       resolveLivePane(deps, storedHandle, storedPaneKey),

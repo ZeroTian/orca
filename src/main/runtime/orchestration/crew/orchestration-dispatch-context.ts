@@ -2,6 +2,7 @@ import type { AgentStatusOrchestrationContext } from '../../../../shared/agent-s
 import { creatorFirstParent, crewTaskDisplay } from './crew-rules'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { OrchestrationDb } from '../db/orchestration-db'
+import { carriesDispatchAttention } from '../db/dispatch-context/dispatch-presentation'
 import { buildWorkerAttentionContext } from '../workers/reports/worker-attention-context'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import type { createOrchestrationProjectionScope } from './runtime-agent-orchestration-scope'
@@ -122,7 +123,10 @@ export function composeOrchestrationDispatch(
       coordinatorIsSelf || coordinator.paneKey === selfPane
     ) ?? {}
   const attention =
-    !deferAttention && db && typeof db.getWorkerAttentionFacts === 'function'
+    !deferAttention &&
+    carriesDispatchAttention(dispatch, scope.now) &&
+    db &&
+    typeof db.getWorkerAttentionFacts === 'function'
       ? buildWorkerAttentionContext({ db, dispatch, task, evidence, session, now: scope.now })
       : undefined
   return {

@@ -31,6 +31,7 @@ type WorkerAttentionRow = {
   dispatch_id: string
   task_id: string
   dispatch_status: DispatchStatus
+  completed_at: string | null
   termination_reason: TerminalExitCause['kind'] | null
   worker_state: WorkerDispatchState | null
   worker_stage: string | null
@@ -62,6 +63,7 @@ export function readWorkerAttentionInputs(
   const rows = db.db
     .prepare(
       `SELECT d.id AS dispatch_id, d.task_id, d.status AS dispatch_status,
+              d.completed_at,
               d.termination_reason, w.state AS worker_state, w.stage AS worker_stage,
               t.parent_id AS parent_task_id,
               r.id AS resource_id, r.host_scope, r.release_state,

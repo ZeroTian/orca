@@ -1,4 +1,5 @@
 import { listSessionDispatchesForPresentation } from './dispatch-presentation'
+import { AGENT_STATUS_HYDRATE_MAX_AGE_MS } from '../../../../../shared/agent-status/contracts/agent-status-freshness'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import type { DispatchContextRow } from '../orchestration-records'
 import {
@@ -28,6 +29,25 @@ const assigneeLookups = (status: string) => ({
 const ASSIGNEE_SQL = {
   active: assigneeLookups("AND status IN ('pending', 'dispatched')"),
   latest: assigneeLookups('')
+}
+/** Terminal lineage only: structured sessions stay on the sessionDispatches path. */
+const lineageRowSql = `assignee_orca_session_id IS NULL
+  AND (status IN ('pending', 'dispatched')
+    OR (completed_at IS NOT NULL
+      AND julianday(completed_at) >= julianday(?) - ${
+        AGENT_STATUS_HYDRATE_MAX_AGE_MS / 86_400_000
+      }))`
+/** Active first, then newest: a fresh unrelated turn must supersede stale lineage. */
+const lineageOrderSql = `ORDER BY CASE WHEN status IN ('pending', 'dispatched') THEN 0 ELSE 1 END,
+  rowid DESC`
+const lineageSql = (address: string) =>
+  `SELECT ${DISPATCH_CONTEXT_COLUMN_LIST} FROM dispatch_contexts
+       WHERE ${address} AND ${lineageRowSql}
+       ${lineageOrderSql} LIMIT 1`
+const LINEAGE_SQL = {
+  byHandle: lineageSql('assignee_handle = ?'),
+  byPaneKey: lineageSql('assignee_pane_key = ?'),
+  byPaneSuffix: lineageSql(BY_PANE_SUFFIX)
 }
 
 export function hasRecordedStructuredWorkerSession(
@@ -166,6 +186,27 @@ export function getLatestDispatchForTerminal(
   return findDispatchForAssignee(this, 'latest', handle, paneKey)
 }
 
+/** The newest Dispatch still inside the lineage window, so restored panes keep their nesting. */
+export function getLineageDispatchForTerminal(
+  this: OrchestrationDb,
+  handle: string | null,
+  paneKey?: string,
+  now = Date.now()
+): DispatchContextRow | undefined {
+  return findLineageDispatchForAssignee(this, handle, paneKey, new Date(now).toISOString())
+}
+
+export function listLineageDispatches(this: OrchestrationDb, now: number): DispatchContextRow[] {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT reads the schema-owned Dispatch projection.
+  return this.db
+    .prepare(
+      `SELECT ${DISPATCH_CONTEXT_COLUMN_LIST} FROM dispatch_contexts
+       WHERE ${lineageRowSql}
+       ${lineageOrderSql}`
+    )
+    .all(new Date(now).toISOString()) as DispatchContextRow[]
+}
+
 function findDispatchForAssignee(
   db: OrchestrationDb,
   kind: keyof typeof ASSIGNEE_SQL,
@@ -185,6 +226,26 @@ function findDispatchForAssignee(
     return exactPane
   }
   return read(sql.byPaneSuffix, paneKeyMatchSuffix(paneKey))
+}
+
+function findLineageDispatchForAssignee(
+  db: OrchestrationDb,
+  handle: string | null,
+  paneKey: string | undefined,
+  cutoff: string
+): DispatchContextRow | undefined {
+  const read = (statement: string, ...values: readonly string[]) =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each statement selects the schema-pinned Dispatch projection.
+    db.db.prepare(statement).get(...values) as DispatchContextRow | undefined
+  const byHandle = handle ? read(LINEAGE_SQL.byHandle, handle, cutoff) : undefined
+  if (byHandle || !paneKey) {
+    return byHandle
+  }
+  const exactPane = read(LINEAGE_SQL.byPaneKey, paneKey, cutoff)
+  if (exactPane || !parsePaneKey(paneKey)) {
+    return exactPane
+  }
+  return read(LINEAGE_SQL.byPaneSuffix, paneKeyMatchSuffix(paneKey), cutoff)
 }
 
 /** Helpers this Dispatch started that have not settled; their reports wake their creator. */
@@ -209,6 +270,8 @@ export type DispatchLookupMethods = {
   findActiveDispatchForAssignee: typeof findActiveDispatchForAssignee
   listSessionDispatchesForPresentation: typeof listSessionDispatchesForPresentation
   getLatestDispatchForTerminal: typeof getLatestDispatchForTerminal
+  getLineageDispatchForTerminal: typeof getLineageDispatchForTerminal
+  listLineageDispatches: typeof listLineageDispatches
   hasOpenHelperDispatch: typeof hasOpenHelperDispatch
 }
 
@@ -222,6 +285,8 @@ export function attachDispatchLookup(ctor: { prototype: object }): void {
     isDispatchMessageSender,
     findActiveDispatchForAssignee,
     getLatestDispatchForTerminal,
+    getLineageDispatchForTerminal,
+    listLineageDispatches,
     hasOpenHelperDispatch,
     listSessionDispatchesForPresentation
   })

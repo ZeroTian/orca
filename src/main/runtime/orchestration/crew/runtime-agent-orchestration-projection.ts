@@ -1,13 +1,8 @@
 import type { OrchestrationTerminalCandidates } from './orchestration-terminal-candidates'
 import { composeOrchestrationDispatch } from './orchestration-dispatch-context'
 import { orchestrationProjectionFacts } from './orchestration-projection-facts'
-import {
-  structuredAgentSessionPaneKey,
-  structuredAgentSessionTabId
-} from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { AgentStatusOrchestrationContext } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type { FleetAgentStatusEvidence } from '../../../../shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { OrchestrationCompatibilityTerminalAuthority } from '../terminal-authority/orchestration-compatibility-authority'
 import type {
   RuntimeLeafRecord,
@@ -67,7 +62,7 @@ export class RuntimeAgentOrchestrationProjection {
       return undefined
     }
     const db = source?.view ?? raw
-    if (!db || (source ? source.rows().next().done : db.hasAnyDispatchContexts?.() === false)) {
+    if (!db || (!source && db.hasAnyDispatchContexts?.() === false)) {
       return undefined
     }
     const scope = createOrchestrationProjectionScope(db, this.deps)
@@ -75,7 +70,22 @@ export class RuntimeAgentOrchestrationProjection {
     const terminals = new Map<string, Iterable<string>>()
     const terminalCandidates = this.deps.captureTerminalCandidates?.()
     const expanded = new Set<ReturnType<OrchestrationTerminalCandidates>>()
-    for (const candidate of source?.rows() ?? []) {
+    const rows: DispatchContextRow[] = [...(source?.rows() ?? [])]
+    const seenDispatchIds = new Set(rows.map((row) => row.id))
+    // Lineage rows keep completed workers nestable even after the presentation window closes.
+    const lineageDispatchByPane = new Map<string, DispatchContextRow>()
+    for (const row of db.listLineageDispatches?.(scope.now) ?? []) {
+      // SQL orders active-first, then newest, so the first row per pane wins.
+      if (row.assignee_pane_key && !lineageDispatchByPane.has(row.assignee_pane_key)) {
+        lineageDispatchByPane.set(row.assignee_pane_key, row)
+      }
+      if (!seenDispatchIds.has(row.id)) {
+        seenDispatchIds.add(row.id)
+        rows.push(row)
+      }
+    }
+    const lineagePanes = new Set<string>()
+    for (const candidate of rows) {
       const handle =
         candidate.assignee_handle && this.deps.getWorktreeId(candidate.assignee_handle) !== null
           ? candidate.assignee_handle
@@ -98,6 +108,11 @@ export class RuntimeAgentOrchestrationProjection {
           if (!terminals.has(group.paneKey)) {
             terminals.set(group.paneKey, group.handles)
           }
+        }
+        // Sleeping panes nest from persisted lineage without minting a live handle.
+        if (groups.length === 0 && !terminals.has(address)) {
+          terminals.set(address, [])
+          lineagePanes.add(address)
         }
       }
     }
@@ -134,6 +149,22 @@ export class RuntimeAgentOrchestrationProjection {
         if (context) {
           contexts[paneKey] = context
           break
+        }
+      }
+      if (!contexts[paneKey] && lineagePanes.has(paneKey)) {
+        const dispatch = lineageDispatchByPane.get(paneKey)
+        if (dispatch) {
+          contexts[paneKey] = this.projectLineageDispatch(
+            dispatch,
+            db,
+            {
+              paneKey,
+              evidence: evidenceByPaneKey.get(paneKey),
+              observeSession,
+              deferAttention: batchAttention
+            },
+            scope
+          )
         }
       }
     }
@@ -211,41 +242,22 @@ export class RuntimeAgentOrchestrationProjection {
         return terminal
       }
     }
-    const parsed = parsePaneKey(paneKey)
-    const prefix = 'structured-agent-session-'
-    if (!parsed?.tabId.startsWith(prefix)) {
-      return undefined
+    const sessionCandidate = scope.sessionDispatchForPane(paneKey)
+    if (sessionCandidate) {
+      return this.projectDispatch(
+        sessionCandidate.dispatch,
+        sessionCandidate.dispatch.assignee_handle ?? '',
+        db,
+        options,
+        scope
+      )
     }
-    const session = parsed.tabId.slice(prefix.length)
-    if (structuredAgentSessionPaneKey(structuredAgentSessionTabId(session), session) !== paneKey) {
-      return undefined
-    }
-    const ids = new Set([session])
-    const visit = (id: string) => {
-      for (const predecessor of scope.records?.listClearedFrom?.(id) ?? []) {
-        if (!ids.has(predecessor)) {
-          ids.add(predecessor)
-          visit(predecessor)
-        }
-      }
-    }
-    visit(session)
-    // Old record readers have no predecessor index; only their compatibility path enumerates.
-    if (scope.records && !scope.records.listClearedFrom) {
-      for (const record of scope.records.listRecords()) {
-        ids.add(record.sessionId)
-      }
-    }
-    const candidate = scope.sessionDispatches([...ids]).get(paneKey)
-    return candidate
-      ? this.projectDispatch(
-          candidate.dispatch,
-          candidate.dispatch.assignee_handle ?? '',
-          db,
-          options,
-          scope
-        )
-      : undefined
+    // Persisted lineage keeps restored panes nested once the presentation window has closed.
+    // Structured sessions stay on the sessionDispatches path.
+    const lineage = paneKey.startsWith('structured-agent-session-')
+      ? undefined
+      : db.getLineageDispatchForTerminal?.(null, paneKey, scope.now)
+    return lineage ? this.projectLineageDispatch(lineage, db, options, scope) : undefined
   }
 
   getForHandle(
@@ -263,8 +275,11 @@ export class RuntimeAgentOrchestrationProjection {
       scope = createOrchestrationProjectionScope(db, this.deps, scope.now)
     }
     const { paneKey } = options
+    const recent = db?.getLatestDispatchForTerminal?.(handle, paneKey)
     const dispatch =
-      db?.getActiveDispatchForTerminal?.(handle, paneKey) ?? this.getRecent(handle, db, scope.now)
+      db?.getActiveDispatchForTerminal?.(handle, paneKey) ??
+      (recent && isRecentPresentationDispatch(recent, scope.now) ? recent : undefined) ??
+      db?.getLineageDispatchForTerminal?.(handle, paneKey, scope.now)
     if (!dispatch) {
       return undefined
     }
@@ -290,8 +305,12 @@ export class RuntimeAgentOrchestrationProjection {
       : composeOrchestrationDispatch(this.deps, dispatch, handle, db, options, scope)
   }
 
-  private getRecent(handle: string, db: OrchestrationDb | null, now: number) {
-    const dispatch = db?.getLatestDispatchForTerminal?.(handle)
-    return dispatch && isRecentPresentationDispatch(dispatch, now) ? dispatch : undefined
+  private projectLineageDispatch(
+    dispatch: DispatchContextRow,
+    db: OrchestrationDb | null,
+    options: DispatchProjectionOptions,
+    scope: ReturnType<typeof createOrchestrationProjectionScope>
+  ) {
+    return this.projectDispatch(dispatch, dispatch.assignee_handle ?? '', db, options, scope)
   }
 }
