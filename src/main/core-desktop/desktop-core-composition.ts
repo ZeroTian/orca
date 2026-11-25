@@ -23,6 +23,7 @@ import { getOrcaManagedCodexHomePath } from '../codex/configuration/homes/codex-
 import { hydrateAgentCliShellPath } from '../agent-hooks/installation/local-agent-cli-presence'
 import { isAgentStatusHooksEnabledForAgent } from '../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { reconcileStartupManagedAgentHooks } from '../agent-hooks/installation/managed-agent-hook-startup'
+import { startMcpAgentFileSync } from '../mcp-servers/agent-files/mcp-agent-file-sync'
 import { shouldInstallManagedHooks } from '../startup/configure-process'
 import { installFirstWorkRenameHookSubscription } from '../agent-hooks/first-work/first-work-rename-hook-subscription'
 import { firstWorkRenameDeps } from '../agent-hooks/first-work/first-work-rename-runtime'
@@ -34,6 +35,7 @@ import {
 import { createRuntimeAutomationService } from '../automations/runtime-automation-service'
 import { createRendererShutdownCheckpointService } from './renderer-shutdown-checkpoint-service'
 import { initializeMainProcessPlugins } from '../startup/plugin-startup/main-process-plugins'
+import { scheduleStalePluginGitTempSweep } from '../plugins/installation/plugin-git-temp-sweep'
 import {
   collectWorktreeTrashSweepRoots,
   sweepStaleWorktreeTrash
@@ -73,6 +75,7 @@ export type DesktopCorePaths = {
 /** What the composing process supplies: native effects and facts the core cannot own. */
 export type DesktopCoreNative = {
   isQuitting(): boolean
+  isNativeUpdateInstallUnderWay(): boolean
   isServeMode(): boolean
   servedOrcaProfileId(): string | undefined
   openExternal(url: string): Promise<void>
@@ -261,7 +264,9 @@ export async function composeDesktopCore(
     claudeUsage: core.claudeUsage!,
     codexUsage: core.codexUsage!,
     // Remote clients mirror schedules; only server processes execute remote_host_service ownership.
-    allowRemoteHostScheduling: native.isServeMode()
+    allowRemoteHostScheduling: native.isServeMode(),
+    // A macOS update closes windows long before will-quit.
+    isHostQuitting: () => native.isQuitting() || native.isNativeUpdateInstallUnderWay()
   })
   startWorkspaceCleanupRunner(runtime, store)
   configureRuntimeServices(core, runtime, {
@@ -271,6 +276,7 @@ export async function composeDesktopCore(
   })
   installFirstWorkRenameHookSubscription(firstWorkRenameDeps(store, runtime))
   await initializeMainProcessPlugins(core, store)
+  scheduleStalePluginGitTempSweep()
   core.starNag = new StarNagService(store, core.stats!)
   core.starNag.start()
   core.starNag.registerIpcHandlers()
@@ -284,6 +290,8 @@ export async function composeDesktopCore(
   void providerMaintenanceReady.then(() =>
     startCodexStateDbBackfillRecoveryInBackground(getOrcaManagedCodexHomePath())
   )
+  // Grok's, Cursor's and Droid's own MCP files follow the host list; off with the MCP servers switch.
+  void providerMaintenanceReady.then(() => deps.registerCleanup(startMcpAgentFileSync()))
   // Register launch reconciliation now; defer background probes and scratch cleanup until first paint.
   startCodexHooks({
     startAfter: providerMaintenanceReady,

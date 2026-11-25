@@ -6,6 +6,7 @@ export const OPENCRAB_STRUCTURED_AGENT: DirectoryAccountAgentDefinition = {
   agent: 'opencrab',
   handleTransport: CODEX_STRUCTURED_HANDLE_NAMESPACE.transport,
   accountHomeVariable: 'CODEX_HOME',
+  instructionsEachStart: false,
   capabilities: {
     rewind: true,
     fork: 'checkpoint',

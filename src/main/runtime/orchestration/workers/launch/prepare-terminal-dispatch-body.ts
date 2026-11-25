@@ -105,6 +105,9 @@ export async function deliverTerminalDispatch<T>(
       runtime,
       handle,
       turn: { purpose: 'dispatch-preamble', body, operationId: send.operationId },
+      signal: send.signal,
+      onPermission: send.onPermission,
+      withholdSubmitOnDialog: send.withholdSubmitOnDialog,
       expectedBinding,
       beforeWrite: runtime.beginLiveDispatchOutputCapture
         ? async (ptyId) => {

@@ -2,6 +2,7 @@ import { mkdtemp, readFile, readdir, rm, utimes, writeFile } from 'node:fs/promi
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { OrcaRuntimeService } from '../../../orca-runtime'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import {
   getDispatchBrief,
@@ -13,6 +14,7 @@ import {
   EXPIRED_ROW_SWEEPS
 } from '../../db/maintenance/settled-run-retention'
 import { deliverTerminalDispatch } from './prepare-terminal-dispatch-body'
+import * as briefFiles from './dispatch-brief-file-store'
 import {
   dispatchBriefFileName,
   pruneDispatchBriefFiles,
@@ -59,6 +61,82 @@ it('captures the complete CR-delimited preamble and submits only the compact ret
   expect(envelope).not.toContain('line 84: task details')
   expect(getDispatchBrief(db, key)?.body).toBe(body)
 })
+
+it.each(['original', 'replaced'] as const)(
+  'only writes to the originally bound PTY after saving the brief (%s)',
+  async (process) => {
+    const runtime = new OrcaRuntimeService()
+    const writes: string[] = []
+    const ptyId = 'pty-brief'
+    const tabId = 'tab_brief'
+    const leafId = '11111111-1111-4111-8111-111111111111'
+    const worktreeId = 'wt-brief'
+    const fileReady = Promise.withResolvers<string>()
+    vi.useFakeTimers()
+    const directory = vi
+      .spyOn(briefFiles, 'dispatchBriefDirectory')
+      .mockReturnValue('/profile/briefs')
+    const writeBrief = vi
+      .spyOn(briefFiles, 'writeDispatchBriefFile')
+      .mockReturnValue(fileReady.promise)
+    try {
+      runtime.setOrchestrationDb(db)
+      runtime.setPtyController({
+        write: (_ptyId, data) => {
+          writes.push(data)
+          return true
+        },
+        kill: () => true,
+        getForegroundProcess: async () => 'codex',
+        getSize: () => ({ cols: 100, rows: 30 })
+      })
+      runtime.registerPty(ptyId, worktreeId, null, { tabId, leafId, incarnationId: 'original' })
+      runtime.onPtyData(ptyId, '\x1b[?2004h\x1b[?1049h› Ask Codex to do anything\r\n', 1)
+      const handle = runtime.getTerminalHandleForPaneKey(`${tabId}:${leafId}`)
+      if (!handle) {
+        throw new Error('The test PTY has no terminal handle')
+      }
+      const delivery = deliverTerminalDispatch({
+        kind: 'terminal',
+        runtime,
+        handle,
+        db,
+        key,
+        taskId: 'task_work',
+        body,
+        coordinator: 'term_supervisor',
+        operationId: 'dispatch-brief'
+      })
+      const result =
+        process === 'replaced'
+          ? expect(delivery).rejects.toThrow('terminal_handle_stale')
+          : expect(delivery).resolves.toMatchObject({ accepted: true })
+      if (process === 'replaced') {
+        runtime.registerPty(ptyId, worktreeId, null, {
+          tabId,
+          leafId,
+          terminalHandle: handle,
+          incarnationId: 'replacement'
+        })
+        expect(runtime.getTerminalPromptRequestBinding(handle).processIncarnation).toBe(
+          'replacement'
+        )
+      }
+      fileReady.resolve('/profile/briefs/ctx_attempt.md')
+      await Promise.all([vi.runAllTimersAsync(), result])
+      if (process === 'replaced') {
+        expect(writes).toEqual([])
+      } else {
+        expect(writes.join('')).toContain('dispatch-show --dispatch ctx_attempt --brief')
+      }
+    } finally {
+      vi.useRealTimers()
+      writeBrief.mockRestore()
+      directory.mockRestore()
+      await runtime.onPtyExit(ptyId, 0)
+    }
+  }
+)
 
 it('never reaches the PTY if the authoritative snapshot cannot be stored', async () => {
   db.db.exec(`CREATE TRIGGER reject_brief BEFORE INSERT ON dispatch_briefs

@@ -80,6 +80,7 @@ it('retries the async wake for the direct supervisor until pointer delivery is d
     getTerminal,
     getMessageWaiters,
     getCliCommand: () => 'orca',
+    getWindowsPointerEnterDelayMs: () => null,
     isAgentSettledForDelivery: () => true,
     isPtyAwaitingUserInput: () => false,
     resolveSubmitTarget: () => ({ terminal: supervisor, processIncarnation: 'supervisor-process' }),

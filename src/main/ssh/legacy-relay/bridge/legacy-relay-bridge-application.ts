@@ -14,10 +14,7 @@ import { knownSshHostPlatform } from '../../remote-host/ssh-host-platform-memo'
 import { hostProps } from '../../host-server/ssh-host-server-telemetry'
 import { sshDesktopHost } from '../../application/ssh-desktop-host'
 import { installTerminalDispatchCliAvailability } from '../../../runtime/orchestration/workers/launch/terminal-dispatch-cli-availability'
-import {
-  installLegacyRelayBridge,
-  isLegacyRelayBridgedPty
-} from './legacy-relay-bridge-registry'
+import { installLegacyRelayBridge, isLegacyRelayBridgedPty } from './legacy-relay-bridge-registry'
 import { terminalsBucket } from './legacy-relay-daily-activity'
 
 export function installLegacyRelayBridgeApplication(args: {

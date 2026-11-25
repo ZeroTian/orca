@@ -10,7 +10,6 @@ const AGENT_NAME_GROUPS = [
   'opencrab',
   'opencode',
   'mimo',
-  'gemini',
   'droid',
   'grok',
   'cursor'
@@ -29,7 +28,6 @@ const GROUP_AGENT_IDS: Record<AgentNameGroup, TuiAgent> = {
   opencrab: 'opencrab',
   opencode: 'opencode',
   mimo: 'mimo-code',
-  gemini: 'gemini',
   droid: 'droid',
   grok: 'grok',
   cursor: 'cursor'
