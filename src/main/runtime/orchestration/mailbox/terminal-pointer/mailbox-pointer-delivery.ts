@@ -19,6 +19,7 @@ import {
 } from '../../db/messages/mailbox-pointer-enter-state'
 import { resumePendingOrchestrationMailboxPointer } from './mailbox-pointer-resume'
 import { stageOrchestrationMailboxPointer } from './mailbox-pointer-stage'
+import { recordMailboxPointerDeliveryGate } from './mailbox-pointer-delivery-diagnostics'
 
 const DEFAULT_POINTER_ENTER_DELAY_MS = 500
 
@@ -37,16 +38,23 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
   deliverForHandle(handle: string, reservedTypes?: ReadonlySet<string>): void {
     try {
       const terminal = this.deps.deliveryTarget.resolveTerminal(handle)
+      if (!terminal) {
+        recordMailboxPointerDeliveryGate('no_terminal', { handle }, this.deps.getDb)
+        return
+      }
       // Skip ownership resolution, and the reconciliation it schedules, for a terminal deliver() would refuse.
-      if (!terminal || !isMailboxTerminalTakingInput(terminal)) {
+      if (!isMailboxTerminalTakingInput(terminal)) {
+        recordMailboxPointerDeliveryGate('not_taking_input', { handle, terminal }, this.deps.getDb)
         return
       }
       const mailboxHandle = this.deps.mailboxOwner.resolve(terminal, handle)
-      if (mailboxHandle) {
-        this.deliver(terminal, { mailboxHandle, reservedTypes })
+      if (!mailboxHandle) {
+        recordMailboxPointerDeliveryGate('no_mailbox_owner', { handle, terminal }, this.deps.getDb)
+        return
       }
+      this.deliver(terminal, { mailboxHandle, reservedTypes })
     } catch {
-      // Persisted mail remains available to explicit check or the terminal's next input edge.
+      recordMailboxPointerDeliveryGate('error', { handle })
     }
   }
 
@@ -70,8 +78,13 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
       return
     }
     const { ptyId } = terminal
+    const gate = { handle: mailboxHandle, terminal }
+    const takingInput = isMailboxTerminalTakingInput(terminal)
     // Gate live, settled input at this shared commit point; refusal parks for recheck instead of dropping mail.
-    if (!isMailboxTerminalTakingInput(terminal) || !this.deps.isAgentSettledForDelivery(ptyId)) {
+    if (!takingInput || !this.deps.isAgentSettledForDelivery(ptyId, mailboxHandle)) {
+      if (!takingInput) {
+        recordMailboxPointerDeliveryGate('not_taking_input_or_unsettled', gate, this.deps.getDb)
+      }
       this.parkRedelivery(mailboxHandle, options.reservedTypes)
       return
     }
@@ -80,22 +93,21 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
       this.coldParkedPtys.has(ptyId) && terminal.lastAgentStatus !== 'idle'
         ? null
         : this.state.takeDeferredEnter(ptyId)
-    if (deferredEnter) {
+    if (deferredEnter || this.state.hasFlight(ptyId)) {
+      recordMailboxPointerDeliveryGate('flight_in_progress', gate, this.deps.getDb)
       this.state.parkDelivery(ptyId, mailboxHandle, options.reservedTypes)
-      deferredEnter()
-      return
-    }
-    if (this.state.hasFlight(ptyId)) {
-      this.state.parkDelivery(ptyId, mailboxHandle, options.reservedTypes)
+      deferredEnter?.()
       return
     }
     if (this.state.hasActiveWatermark(mailboxHandle)) {
+      recordMailboxPointerDeliveryGate('active_watermark', gate, this.deps.getDb)
       this.parkRedelivery(mailboxHandle, options.reservedTypes)
       return
     }
 
     const waiters = this.deps.getMessageWaiters(mailboxHandle)
     if (hasUnfilteredOrchestrationWaiter(waiters)) {
+      recordMailboxPointerDeliveryGate('unfiltered_waiter', gate, this.deps.getDb)
       return
     }
     const pending = db.getPendingMailboxPointerMessages(mailboxHandle)
@@ -130,6 +142,7 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
         (probedMailbox) => this.redeliverAfterProbe(ptyId, probedMailbox)
       )
     ) {
+      recordMailboxPointerDeliveryGate('absence_probe_deferred', gate)
       return
     }
     // Every path stages here, async retries included: type only for a mailbox this terminal still owns.
@@ -137,6 +150,7 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
       this.deps.mailboxOwner.resolve(terminal, mailboxHandle, { routeDirectMail: false }) !==
       mailboxHandle
     ) {
+      recordMailboxPointerDeliveryGate('owner_mismatch', gate)
       this.parkRedelivery(mailboxHandle, options.reservedTypes)
       this.redrive(mailboxHandle)
       return

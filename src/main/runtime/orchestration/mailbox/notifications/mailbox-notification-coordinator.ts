@@ -47,27 +47,27 @@ export class OrchestrationMailboxNotificationCoordinator<
     }
   }
 
-  /** Whether delivery has work for this terminal: a pointer reservation to recover, or unread, undelivered mail no waiter or held batch claims. */
-  hasDeliverableMail(terminal: OrchestrationMailboxTerminal): boolean {
+  /** A mailbox with a pointer to recover or unread, undelivered mail no waiter or held batch claims. */
+  findDeliverableMailbox(terminal: OrchestrationMailboxTerminal): string | undefined {
     const db = this.deps.getDb()
-    return (
-      !!db &&
-      this.deps.mailboxOwner.resolveAll(terminal).some((mailboxHandle) => {
-        const waiters = this.deps.getMessageWaiters(mailboxHandle)
-        return (
-          // Mirrors deliver(): an unfiltered waiter preempts recovery too.
-          !hasUnfilteredOrchestrationWaiter(waiters) &&
-          (db.getPendingMailboxPointerMessages(mailboxHandle).length > 0 ||
-            selectOrchestrationPointerBatch({
-              db,
-              mailboxHandle,
-              waiters,
-              reservedTypes: undefined,
-              excludeRunOwnedDirect: mailboxHandle === terminal.handle
-            }).messages.length > 0)
-        )
-      })
-    )
+    if (!db) {
+      return undefined
+    }
+    return this.deps.mailboxOwner.resolveAll(terminal).find((mailboxHandle) => {
+      const waiters = this.deps.getMessageWaiters(mailboxHandle)
+      return (
+        // Mirrors deliver(): an unfiltered waiter preempts recovery too.
+        !hasUnfilteredOrchestrationWaiter(waiters) &&
+        (db.getPendingMailboxPointerMessages(mailboxHandle).length > 0 ||
+          selectOrchestrationPointerBatch({
+            db,
+            mailboxHandle,
+            waiters,
+            reservedTypes: undefined,
+            excludeRunOwnedDirect: mailboxHandle === terminal.handle
+          }).messages.length > 0)
+      )
+    })
   }
 
   notifyMessageArrived(handle: string, messageType?: string): void {

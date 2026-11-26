@@ -22,6 +22,7 @@ import { piComposerHoldsDraft } from '../../../../shared/terminal/input/pi-compo
 import { isMailboxTerminalTakingInput } from '../../orchestration/mailbox/routing/mailbox-owner'
 import type { MailboxDeliveryHold } from '../../orchestration/mailbox/delivery-hold/mailbox-delivery-hold'
 import { receiptMailboxOwnershipHold } from '../../orchestration/mailbox/delivery-hold/receipt-mailbox-ownership'
+import { recordMailboxPointerDeliveryGate } from '../../orchestration/mailbox/terminal-pointer/mailbox-pointer-delivery-diagnostics'
 
 const DIALOG_HOLD_RECHECK_MS = 2000
 const CORROBORATED_HOLDS: ReadonlySet<MailboxDeliveryHold['kind']> = new Set([
@@ -88,12 +89,21 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
   }
 
   /** Edge-driven delivery needs a one-shot recheck when quiet evidence may later settle; otherwise hookless agents can strand queued mail without another title/graph/message edge. */
-  protected checkDeliverySettledAndArmRecheck(ptyId: string): boolean {
-    if (this.isAgentSettledForDelivery(ptyId)) {
+  protected checkDeliverySettledAndArmRecheck(ptyId: string, mailboxHandle?: string): boolean {
+    const refusal = this.deliveryRefusal(ptyId)
+    if (refusal === null) {
       this.clearDeliveryRecheck(ptyId)
       return true
     }
-    this.armDeliveryRecheck(ptyId)
+    const refusalKind = typeof refusal === 'string' ? refusal : refusal.kind
+    if (mailboxHandle) {
+      recordMailboxPointerDeliveryGate(
+        'not_taking_input_or_unsettled',
+        { handle: mailboxHandle, ptyId, refusalKind },
+        () => this._orchestrationDb
+      )
+    }
+    this.armDeliveryRecheck(ptyId, mailboxHandle ? undefined : refusalKind)
     return false
   }
 
@@ -105,14 +115,23 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     }
   }
 
-  private armDeliveryRecheck(ptyId: string): void {
+  private armDeliveryRecheck(ptyId: string, refusalKind?: string): void {
     if (this.deliveryRecheckTimersByPtyId.has(ptyId)) {
       return
     }
     // Refusal can lift without another edge (hook deadlines, foreground recognition), but only waiting work needs the retry.
     const terminal = this.getOrchestrationMailboxTerminal(ptyId)
-    if (!terminal || !this.orchestrationMailboxNotifications.hasDeliverableMail(terminal)) {
+    const handle =
+      terminal && this.orchestrationMailboxNotifications.findDeliverableMailbox(terminal)
+    if (!handle) {
       return
+    }
+    if (refusalKind) {
+      recordMailboxPointerDeliveryGate('not_taking_input_or_unsettled', {
+        handle,
+        ptyId,
+        refusalKind
+      })
     }
     // As a tui-idle wait does: a reattached idle agent prints nothing, so ask for the paint that settles it.
     this.requestReattachedRepaint(ptyId)

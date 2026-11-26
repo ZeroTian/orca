@@ -8,6 +8,7 @@ import {
   type OrchestrationMessageWaiter
 } from './mailbox-pointer-eligibility'
 import type { OrchestrationMailboxTerminal } from '../routing/mailbox-owner'
+import { recordMailboxPointerDeliveryGate } from './mailbox-pointer-delivery-diagnostics'
 import type {
   OrchestrationMailboxDeliveryFlight,
   OrchestrationMailboxPointerState
@@ -19,6 +20,7 @@ import {
 
 import {
   isSettledWrite,
+  type WriteAmbiguityReason,
   type WriteSettlement
 } from '../../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 
@@ -89,7 +91,7 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
   // Only `refused` proves no bytes left, so only `refused` may release the reservation.
   const settlePointerWrite = (settlement: WriteSettlement): void => {
     if (settlement.outcome === 'unverifiable') {
-      preserveAmbiguousWrite()
+      preserveAmbiguousWrite(settlement.reason)
       return
     }
     finishPointerWriteAndStageEnter(
@@ -101,10 +103,15 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
       args.enterDelayMs(pointer)
     )
   }
-  const preserveAmbiguousWrite = (): void => {
+  const preserveAmbiguousWrite = (writeReason: WriteAmbiguityReason | 'write_threw'): void => {
     if (!args.state.isCurrentFlight(ptyId, flight)) {
       return
     }
+    recordMailboxPointerDeliveryGate('write_unverifiable', {
+      handle: args.mailboxHandle,
+      terminal: args.terminal,
+      writeReason
+    })
     args.state.deactivateWatermark(args.mailboxHandle, args.newestSequence, ptyId)
     args.settle(ptyId, flight)
   }
@@ -114,9 +121,11 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
       settlePointerWrite(writeResult)
       return
     }
-    void writeResult.then(settlePointerWrite, preserveAmbiguousWrite).catch(() => undefined)
+    void writeResult
+      .then(settlePointerWrite, () => preserveAmbiguousWrite('write_threw'))
+      .catch(() => undefined)
   } catch {
-    preserveAmbiguousWrite()
+    preserveAmbiguousWrite('write_threw')
   }
 }
 
@@ -135,6 +144,11 @@ function finishPointerWriteAndStageEnter<TWaiter extends OrchestrationMessageWai
     }
     const db = args.deps.getDb()
     if (settlement.outcome === 'refused') {
+      recordMailboxPointerDeliveryGate('write_refused', {
+        handle: args.mailboxHandle,
+        terminal: args.terminal,
+        writeReason: settlement.reason
+      })
       db?.markAsUndelivered(flight.stagedMessageIds)
       if (args.state.clearWatermark(args.mailboxHandle, args.newestSequence, ptyId)) {
         // A delivery parked behind this watermark has to drain now that it is gone.
