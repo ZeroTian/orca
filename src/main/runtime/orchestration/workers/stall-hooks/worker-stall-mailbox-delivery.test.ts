@@ -70,7 +70,8 @@ it('retries the async wake for the direct supervisor until pointer delivery is d
     isStructuredSessionOwner: () => false,
     canProbePtyLiveness: () => false,
     controllerKnowsPtyIsLive: () => true,
-    isLeafPtyProvenAbsent: async () => false
+    isLeafPtyProvenAbsent: async () => false,
+    foregroundShellProbe: () => null
   })
   let writable = false
   const pointer = new OrchestrationMailboxPointerDelivery({
@@ -86,6 +87,8 @@ it('retries the async wake for the direct supervisor until pointer delivery is d
     resolveSubmitTarget: () => ({ terminal: supervisor, processIncarnation: 'supervisor-process' }),
     isLeafPtyProvenAbsent: async () => false,
     redriveMailbox: () => undefined,
+    armSubmitCheck: () => null,
+    reportHeldNotice: () => undefined,
     writePty: async () => (writable ? WRITE_ACCEPTED : writeRefused('provider_refused_write'))
   })
   const notifications = new OrchestrationMailboxNotificationCoordinator({

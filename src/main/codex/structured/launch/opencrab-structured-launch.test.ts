@@ -40,7 +40,8 @@ it('selects the OpenCrab binary for an OpenCrab structured invocation when Codex
         linkedSkills: async () => NO_LINKED_SKILLS,
         linkedSkillsRefused: () => undefined,
         commandSettings: () => ({}),
-        readOnly: null
+        readOnly: null,
+        toolFree: false
       },
       {
         sessionId: record.sessionId,

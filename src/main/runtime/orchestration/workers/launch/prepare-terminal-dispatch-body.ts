@@ -22,7 +22,7 @@ import {
 } from './dispatch-brief-envelope'
 import { terminalDispatchBriefCliUnavailable } from './terminal-dispatch-cli-availability'
 import type { AgentPromptExpectedBinding } from '../../../terminal/input/agent-prompt-write-options'
-import type { OrchestrationCliCommand } from './orchestration-cli-command'
+import type { OrchestrationCliTarget } from './orchestration-cli-command'
 
 export type TerminalDispatchRuntime = {
   getTerminalDispatchSettings?(): OrchestrationStallSettings | undefined
@@ -31,7 +31,7 @@ export type TerminalDispatchRuntime = {
     ptyId?: string
     hostScope?: WorkerTerminalHostScope
   } | null
-  getTerminalOrchestrationCliCommand?(handle: string): OrchestrationCliCommand
+  getTerminalOrchestrationCliTarget?(handle: string): OrchestrationCliTarget
   beginLiveDispatchOutputCapture?(key: TerminalDispatchKey, handle: string, ptyId: string): void
   discardLiveDispatchOutputCapture?(key: TerminalDispatchKey): void
   activateTerminalWorkerStallMonitor?(key: TerminalDispatchKey, handle: string): void
@@ -76,12 +76,12 @@ export async function prepareTerminalDispatchBody(args: {
 
   const dir = authority?.hostScope?.kind === 'local' ? dispatchBriefDirectory() : undefined
   const localFilePath = dir ? await writeDispatchBriefFile(dir, key, body) : undefined
+  const cliTarget = runtime.getTerminalOrchestrationCliTarget?.(handle)
   return renderCompactTerminalDispatchEnvelope({
     ...args,
     dispatchId: key.dispatchId,
-    cli: args.devMode
-      ? 'orca-dev'
-      : (runtime.getTerminalOrchestrationCliCommand?.(handle) ?? 'orca'),
+    cli: args.devMode ? 'orca-dev' : (cliTarget?.cliCommand ?? 'orca'),
+    runsOnNativeWindows: cliTarget?.runsOnNativeWindows,
     localFilePath
   })
 }

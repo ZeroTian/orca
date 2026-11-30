@@ -3,11 +3,7 @@ import type { DispatchContextRow } from '../db/orchestration-records'
 import type { RuntimeAgentOrchestrationDependencies } from './runtime-agent-orchestration-projection'
 import { createCanonicalSessionPaneResolver } from '../addressing/session-lineage/structured-session-lineage'
 import { isStructuredWorkerHandle } from '../../../../shared/orchestration/workers/structured-worker-handle'
-import {
-  structuredAgentSessionPaneKey,
-  structuredAgentSessionTabId
-} from '../../../../shared/agent-session/view/structured-agent-session-projection'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { chatPaneKeySessionId } from '../../../../shared/agent-session/view/chat-pane-address'
 
 export function createOrchestrationProjectionScope(
   db: OrchestrationDb | null,
@@ -52,15 +48,8 @@ export function createOrchestrationProjectionScope(
     sessionDispatchForPane: (
       paneKey: string
     ): { dispatch: DispatchContextRow; order: number } | undefined => {
-      const parsed = parsePaneKey(paneKey)
-      const prefix = 'structured-agent-session-'
-      if (!parsed?.tabId.startsWith(prefix)) {
-        return undefined
-      }
-      const session = parsed.tabId.slice(prefix.length)
-      if (
-        structuredAgentSessionPaneKey(structuredAgentSessionTabId(session), session) !== paneKey
-      ) {
+      const session = chatPaneKeySessionId(paneKey)
+      if (session === null) {
         return undefined
       }
       const ids = new Set([session])

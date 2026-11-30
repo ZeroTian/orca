@@ -3,6 +3,7 @@ import { countAgentTuiInputLines } from '../../../../../shared/agent-launch/star
 import { ORCA_DISPATCH_PROMPT_LEAD_LINE } from '../../../../../shared/orchestration/workers/orca-dispatch-status-prompt'
 import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationCliCommand } from './orchestration-cli-command'
+import { windowsSandboxLine } from './worker-dispatch-preamble'
 
 const MAX_BYTES = 2_500
 const MAX_LINES = 40
@@ -28,14 +29,17 @@ export function renderCompactTerminalDispatchEnvelope(args: {
   coordinator: string
   coordinatedFrom?: string
   cli: OrchestrationCliCommand
+  runsOnNativeWindows?: boolean
   localFilePath?: string
 }): string {
   const { taskId, dispatchId, handle, cli, localFilePath } = args
   const coordinator = safeDisplay(args.coordinator)
   const location = args.coordinatedFrom && safeDisplay(args.coordinatedFrom)
+  const windowsHelp = windowsSandboxLine(cli, args.runsOnNativeWindows).trimEnd()
   const head = [
     ORCA_DISPATCH_PROMPT_LEAD_LINE,
     `Task: ${taskId} | Dispatch: ${dispatchId}`,
+    ...(windowsHelp ? [windowsHelp] : []),
     `READ FULL BRIEF FIRST: ${cli} orchestration dispatch-show --dispatch ${dispatchId} --brief`
   ]
   const finish =

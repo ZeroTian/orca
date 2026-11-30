@@ -7,9 +7,9 @@ import { persistDispatchBrief } from '../../../../orchestration/db/dispatch-brie
 import { ORCHESTRATION_DISPATCH_METHODS } from '../runs/dispatch-methods'
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { OrchestrationCompatibilityEvidence } from '../../../../../../shared/orchestration/orchestration-compatibility-evidence'
-import { noteRemoteRunLinkPeerRun } from '../../../../orchestration/db/remote-owned/remote-placements'
+import { noteRemoteRunLinkPeerRun } from '../../../../orchestration/db/remote-owned/remote-placement-hold'
 import { openRemoteRunLink } from '../../../../orchestration/db/remote-owned/remote-run-links'
-import { ensureRemoteDispatchRecord } from '../../../../orchestration/db/remote-owned/remote-dispatch-records'
+import { ensureRemoteDispatchRecord } from '../../../../orchestration/db/remote-owned/remote-dispatch-identity'
 
 const hostScope = { kind: 'local', hostId: 'local' } as const
 const first = {
